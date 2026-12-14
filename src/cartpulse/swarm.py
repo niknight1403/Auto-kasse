@@ -173,6 +173,11 @@ def build_swarm_router(connection):
             import re
             if not re.fullmatch(r"[a-f0-9]{64}",str(body.evidence.get("proposal_sha256",""))) or not re.fullmatch(r"[a-f0-9]{40}",str(body.evidence.get("base_commit",""))):
                 raise HTTPException(422,"Proposal digest and source revision required")
+        if body.outcome in ("PROPOSAL_READY","MERGED"):
+            local=body.evidence.get("local_checks") or {}
+            runs=local.get("runs") or []
+            if local.get("passed") is not True or len(runs)!=2 or [r.get("run") for r in runs]!=[1,2] or any(type(r.get("exit_code")) is not int or r["exit_code"]!=0 for r in runs):
+                raise HTTPException(422,"Two successful isolated test runs required")
         if body.outcome=="MERGED":
             p=body.evidence.get("publication") or {}
             checks=p.get("checks") or {}
