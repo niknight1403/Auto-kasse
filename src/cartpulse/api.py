@@ -12,11 +12,13 @@ from .models import GatePassInput
 from .simulator import sample
 from .economics import RoiScenario, calculate_roi
 from .operator import build_router
+from .catalog_import import configured_catalog, fingerprint
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 app=FastAPI(title="CartPulse Gate – local pilot",version="1.2.0")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
-engine=CartPulseGateEngine()
+engine=CartPulseGateEngine(configured_catalog())
+demo_engine=CartPulseGateEngine()
 def connection():
     path=Path(os.getenv("CARTPULSE_DB","pilot-data/pilot.sqlite3"))
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -39,7 +41,10 @@ async def local_only(request:Request,call_next):
 
 def evaluate(g,source):
     digest=hashlib.sha256(g.model_dump_json().encode()).hexdigest()
-    result=engine.process_gate_pass(g)
+    selected=demo_engine if source=="synthetic" else engine
+    result=selected.process_gate_pass(g)
+    result["catalog_sha256"]=fingerprint(selected.catalog.list_all())
+    result["catalog_source"]="sample" if selected is demo_engine or not os.getenv("CARTPULSE_CATALOG_FILE") else "merchant_snapshot"
     with closing(connection()) as c, c:
         c.execute("INSERT OR IGNORE INTO passes VALUES (?,?,?,?,?,?,?)",(g.pass_id,source,digest,result["status"],result["processing_latency_ms"],result["grand_total_cents"],json.dumps(result)))
         row=c.execute("SELECT source,digest,result FROM passes WHERE pass_id=?",(g.pass_id,)).fetchone()
@@ -52,6 +57,10 @@ def health():
 @app.get("/api/catalog")
 def catalog():
     return engine.catalog.list_all()
+@app.get("/api/catalog/info")
+def catalog_info():
+    return {"sha256":fingerprint(engine.catalog.list_all()),"items":len(engine.catalog.list_all()),"source":"merchant_snapshot" if os.getenv("CARTPULSE_CATALOG_FILE") else "sample","pilot_only":True}
+
 @app.post("/api/gate-pass")
 def gate(g:GatePassInput):
     return evaluate(g,"submitted_unverified")
