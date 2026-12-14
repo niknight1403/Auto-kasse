@@ -14,7 +14,8 @@ _ROWS = [
 ]
 DEFAULT_RETAIL_CATALOG = [CatalogItem(sku_id="SKU-"+s,gtin_ean=e,name=n,category=c,unit_price_cents=p,vat_rate_bps=v,pfand_cents=d,nominal_weight_g=w,weight_tolerance_g=t,promo_type=PromotionType(pr),promo_value=pv) for s,e,n,c,p,v,d,w,t,pr,pv in _ROWS]
 class CatalogService:
-    def __init__(self,items=None):
+    def __init__(self,items=None,source=None):
+        self.source=source or ("sample" if items is None else "custom")
         self.by_sku={i.sku_id:i for i in (DEFAULT_RETAIL_CATALOG if items is None else items)}
     def get(self,sku): return self.by_sku[sku]
     def list_all(self): return list(self.by_sku.values())
