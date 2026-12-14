@@ -28,6 +28,6 @@ Android: Java 17, Android SDK 35, Gradle 8.11.1; `gradle :app:assembleDebug`. Se
 
 ### Verification and releases
 
-GitHub Actions verifies Python regressions, Chromium browser flows, Android build/lint and Android emulator integration. The manual Pilot prerelease workflow verifies successful checks on the exact main commit, packages tested artifacts, verifies APK signature and checksums, and runs an actual Docker smoke test. Only a local pilot prerelease is supported. See the release checklist for remaining production blockers; a candidate version or successful software CI is not production certification.
+GitHub Actions verifies Python regressions, Chromium browser flows, Android build/lint and Android emulator integration. The automated (also manually dispatchable) Pilot prerelease workflow verifies successful checks on the exact main commit, packages tested artifacts, verifies APK signature and checksums, and runs an actual Docker smoke test. Only a local pilot prerelease is supported. See the release checklist for remaining production blockers; a candidate version or successful software CI is not production certification.
 
 All pilot prices, plans and synthetic metrics are illustrative. No live payment, certified fiscal receipt, real full-cart recognition, certified hardware or physical gate control is provided.
