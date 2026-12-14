@@ -33,7 +33,7 @@ def test_integer_money():
 
 def test_api_idempotency(tmp_path,monkeypatch):
     monkeypatch.setenv("CARTPULSE_DB",str(tmp_path/"pilot.sqlite3"))
-    c=TestClient(app)
+    c=TestClient(app,base_url="http://localhost:8000")
     assert c.get("/").status_code==200
     assert "Retail Executive Pilot" in c.get("/").text
     assert c.get("/api/health").json()["payments"] is False
@@ -48,3 +48,25 @@ def test_api_idempotency(tmp_path,monkeypatch):
     assert c.get("/api/roi").json()["actual_roi"] is None
     assert c.post("/api/gate-pass",json={}).status_code==422
     assert c.get("/api/roi",headers={"origin":"https://evil.example"}).status_code==403
+
+def test_local_host_guard():
+    c=TestClient(app,base_url="http://localhost:8000")
+    assert c.get("/api/health",headers={"host":"untrusted.example"}).status_code==400
+
+def test_roi_scenario():
+    c=TestClient(app,base_url="http://localhost:8000")
+    p=dict(carts_per_day=300,operating_days_per_month=30,baseline_staff_seconds_per_cart=60,pilot_staff_seconds_per_cart=20,loaded_staff_cost_cents_per_hour=2400,realizable_savings_bps=5000,capex_cents=500000,monthly_incremental_cost_cents=20000,horizon_months=36)
+    r=c.post("/api/roi/scenario",json=p)
+    assert r.status_code==200
+    d=r.json()
+    assert d["monthly_labor_savings_cents"]==120000
+    assert d["monthly_net_benefit_cents"]==100000
+    assert d["payback_months"]==5
+    assert d["horizon_net_cashflow_cents"]==3100000
+    assert d["actual_roi"] is None
+    p["pilot_staff_seconds_per_cart"]=80
+    d=c.post("/api/roi/scenario",json=p).json()
+    assert d["monthly_labor_savings_cents"]==-120000
+    assert d["payback_months"] is None
+    p["realizable_savings_bps"]=10001
+    assert c.post("/api/roi/scenario",json=p).status_code==422
