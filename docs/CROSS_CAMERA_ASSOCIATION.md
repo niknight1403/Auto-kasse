@@ -1,0 +1,15 @@
+# CartPulse 2.1 – Cross-camera candidate association
+
+The association pipeline connects an existing capture session, a JSON rig containing all calibrated poses, and the local trained detector model. All components run locally. It verifies capture PNG filenames, dimensions and hashes against the manifest; checks that the rig covers every captured camera; rejects host grab skew above 100 ms; runs actual detector inference; and converts ROI-relative bounding-box centers into full-frame coordinates.
+
+Install requirements.txt and requirements-camera.txt. Prepare the capture session as described in CAMERA_CAPTURE.md, pose calibration as described in CAMERA_GEOMETRY.md, and a trained model as described in LOCAL_DETECTOR.md. The rig JSON has one cameras field containing the complete list of pose objects. Run:
+
+```sh
+PYTHONPATH=src python -m cartpulse.association private-captures/session-example private-rig.json private-dataset/model.json --sizes 32 48 64 96 128
+```
+
+For every pair of observations from distinct cameras, the solver tries triangulation using the calibrated poses. It builds a compatibility graph including geometric matches with conflicting SKU labels. A connected component can become one candidate only when it has at least two observations, at most one observation per camera, one common SKU, every pair geometrically compatible, and a valid joint 3D solution. Single-view detections, conflicting SKU labels, competing observations and inconsistent geometry remain unresolved. The input is capped at 80 candidate observations; excessive candidates require review.
+
+The output includes candidate_groups with SKU, observations, estimated position and reprojection errors; unresolved_groups with reasons; candidate_counts; capture source and frame/model hashes. Counts are hypotheses, never a verified cart count. Classifier scores are not calibrated probabilities and are not passed into checkout confidence. A bounding-box center is not necessarily the projection of the same physical point across camera views. The algorithm deliberately rejects ambiguous connected components rather than optimizing an assignment at the cost of hiding uncertainty. Host timestamps do not prove synchronized exposures. Missing objects, similar packaging, occlusions, wrong correspondences, calibration errors and motion remain significant risks.
+
+The integrated regression tests use numerical projections, and a genuinely trained local model applied to synthetic capture-session images. They test two distinct candidates, single views, contradictory SKU labels, duplicate observations, camera coverage, timestamp skew and checksum tampering. These are software fixtures, not a physical store or hardware accuracy test. No network upload, payment authorization, barrier control or real transaction occurs. Review every result, including empty candidate sets, and do not infer cart completeness. Production use requires measured physical accuracy, real labeled retail data, calibrated intrinsics/poses, exposure synchronization, independent weight checks and supervised acceptance.
