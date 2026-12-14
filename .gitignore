@@ -12,3 +12,7 @@ __pycache__/
 .venv/
 pilot-data/
 *.py[cod]
+
+private-captures/
+private-backups/
+camera-config.json
