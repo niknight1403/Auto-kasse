@@ -71,6 +71,12 @@ def test_checkout_flow(live_server,viewport):
         expect(page.locator("#review-pass option")).to_have_count(0)
         page.locator("#roi-form button").click()
         expect(page.locator("#roi-result")).to_contain_text("Nettonutzen")
+        page.locator('#plan-form textarea[name="history"]').fill(",".join(["10"]*14))
+        page.locator("#plan-form button").click()
+        expect(page.locator("#plan-result")).to_contain_text("Empfohlene Nachbestellung: 36 Stück")
+        expect(page.locator("#plan-result")).to_contain_text("Keine Bestellung ausgelöst")
+        page.locator("#plan-history").click()
+        expect(page.locator("#plan-history-result")).to_contain_text("SKU-MILK-01")
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert not errors,errors
         browser.close()
