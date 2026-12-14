@@ -42,6 +42,15 @@ class WeightTelemetrySample(Strict):
     cart_type: CartType
     tare_weight_kg: float = Field(gt=0,le=100)
     stable: bool = True
+class SensorWindow(Strict):
+    # All times in a shared monotonic capture clock, not client/server wall time.
+    started_ms: int = Field(ge=0)
+    ended_ms: int = Field(ge=0)
+    expected_camera_ids: list[Annotated[str,Field(min_length=1,max_length=64)]] = Field(min_length=2,max_length=16)
+    observed_camera_ids: list[Annotated[str,Field(min_length=1,max_length=64)]] = Field(max_length=16)
+    scale_timestamp_ms: int = Field(ge=0)
+    rfid_complete: bool = False
+
 class GatePassInput(Strict):
     pass_id: str = Field(min_length=1,max_length=80)
     gate_id: str = Field(default="GATE-01",min_length=1,max_length=80)
@@ -50,3 +59,4 @@ class GatePassInput(Strict):
     detections: list[RawCameraDetection] = Field(max_length=400)
     weight_sample: WeightTelemetrySample
     rfid_epc_skus: list[Annotated[str,Field(min_length=1,max_length=80)]] = Field(default_factory=list,max_length=200)
+    sensor_window: SensorWindow | None = None
