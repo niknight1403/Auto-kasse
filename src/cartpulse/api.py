@@ -16,6 +16,7 @@ from .operator import build_router
 from .transactions import build_transaction_router
 from .stripe_test import build_stripe_router
 from .receipts import build_receipt_router
+from .fiscal_audit import build_fiscal_audit_router
 from .intelligence import build_intelligence_router
 from .enterprise import build_enterprise_router
 from .commercial import build_commercial_router
@@ -38,6 +39,7 @@ app.include_router(build_router(connection))
 app.include_router(build_transaction_router(connection))
 app.include_router(build_stripe_router(connection))
 app.include_router(build_receipt_router(connection))
+app.include_router(build_fiscal_audit_router(connection))
 app.include_router(build_intelligence_router(connection))
 app.include_router(build_enterprise_router(connection))
 app.include_router(build_commercial_router(connection))
