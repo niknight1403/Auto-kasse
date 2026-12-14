@@ -79,6 +79,8 @@ class Publisher:
         return checks
 
     def publish(self,task,base,proposal,evidence,checkpoint,record,*,wait_seconds=1800):
+        if "changes" in proposal or ("paths" in evidence and evidence["paths"]!=[proposal.get("path")]):
+            raise ValueError("Multi-file bundles require independent review")
         path=proposal["path"]
         code=path==CODE_PATH and self.allow_safe_code and task.get("role")=="Backend"
         if not (safe_document(path) or code) or not evidence.get("local_checks",{}).get("passed"):

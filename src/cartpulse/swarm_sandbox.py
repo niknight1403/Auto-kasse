@@ -12,6 +12,7 @@ import subprocess
 import tarfile
 import tempfile
 import uuid
+from .swarm_bundle import replacements
 
 IMAGE="cartpulse-swarm-test:local"
 MAX_ARCHIVE=40_000_000
@@ -21,7 +22,7 @@ TESTS=("tests/test_pilot.py","tests/test_vision.py","tests/test_scale.py","tests
        "tests/test_intelligence.py","tests/test_enterprise.py","tests/test_commercial.py",
        "tests/test_recovery.py","tests/test_fiscal_audit.py","tests/test_capture.py",
        "tests/test_geometry.py","tests/test_detector.py","tests/test_association.py",
-       "tests/test_dataset.py","tests/test_live_fusion.py","tests/test_hardware_diagnostics.py","tests/test_swarm.py","tests/test_swarm_publish.py","tests/test_swarm_review.py")
+       "tests/test_dataset.py","tests/test_live_fusion.py","tests/test_hardware_diagnostics.py","tests/test_swarm.py","tests/test_swarm_publish.py","tests/test_swarm_review.py","tests/test_swarm_workspace.py")
 
 def materialize(root,archive):
     if len(archive)>MAX_ARCHIVE: raise ValueError("Source archive exceeds limit")
@@ -61,16 +62,21 @@ def check_candidate(archive,proposal,checkpoint):
     image_id=image.stdout.decode().strip()
     if image.returncode or not re.fullmatch(r"sha256:[a-f0-9]{64}",image_id):
         raise ValueError("Trusted local swarm test image unavailable")
-    path=PurePosixPath(proposal["path"])
-    if path.is_absolute() or ".." in path.parts: raise ValueError("Unsafe candidate path")
+    changes=replacements(proposal)
     reports=[]
     with tempfile.TemporaryDirectory(prefix="cartpulse-candidate-") as tmp:
         root=Path(tmp)/"source";root.mkdir(mode=0o755)
         materialize(root,archive)
-        dest=root.joinpath(*path.parts)
-        if not dest.is_file() or dest.is_symlink(): raise ValueError("Candidate file missing")
-        dest.write_text(proposal["replacement"],encoding="utf-8")
-        # Expose only tracked source plus the single candidate change. No .git or host credentials.
+        destinations=[]
+        for item in changes:
+            dest=root.joinpath(*PurePosixPath(item["path"]).parts)
+            if not dest.is_file() or dest.is_symlink():
+                raise ValueError("Candidate file missing")
+            destinations.append((dest,item["replacement"]))
+        # Materialize all changes in the same disposable workspace. Never touch the real checkout.
+        for dest,source in destinations:
+            dest.write_text(source,encoding="utf-8")
+        # Expose only tracked source plus the bounded candidate changes. No .git or host credentials.
         for directory in root.rglob("*"):
             if directory.is_dir(): directory.chmod(0o755)
         for iteration in range(1,3):

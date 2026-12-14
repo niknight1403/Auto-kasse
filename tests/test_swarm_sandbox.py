@@ -47,3 +47,15 @@ def test_real_reviewed_code_candidate_container():
     report=check_candidate(raw,{"path":CODE_PATH,"replacement":candidate},lambda:None)
     assert report["passed"] and len(report["runs"])==2 and not report["full_ci_verified"]
     assert (root/CODE_PATH).read_text()==before
+
+
+@pytest.mark.skipif(os.getenv("CARTPULSE_SWARM_SANDBOX_TEST")!="1",reason="Requires explicitly prepared local Docker image")
+def test_real_multi_file_workspace():
+    root=Path(__file__).resolve().parents[1]
+    raw=subprocess.run(["git","-C",str(root),"archive","--format=tar","HEAD"],check=True,capture_output=True).stdout
+    paths=["src/cartpulse/economics.py","src/cartpulse/intelligence.py"]
+    originals={p:(root/p).read_text() for p in paths}
+    candidate={"changes":[{"path":p,"replacement":v+"\n# Private coordinated candidate fixture\n"} for p,v in originals.items()],"summary":"Two real file changes"}
+    report=check_candidate(raw,candidate,lambda:None)
+    assert report["passed"] and len(report["runs"])==2
+    assert all((root/p).read_text()==v for p,v in originals.items())
