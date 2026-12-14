@@ -106,7 +106,7 @@ def load_snapshot(path):
     items=validate_items(data["items"])
     if data["sha256"]!=fingerprint(items):
         raise ValueError("Catalog snapshot checksum mismatch")
-    return CatalogService(items)
+    return CatalogService(items,source="merchant_snapshot")
 
 def configured_catalog():
     path=os.getenv("CARTPULSE_CATALOG_FILE")
