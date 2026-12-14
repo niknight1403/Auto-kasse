@@ -1,0 +1,9 @@
+# Sprint 09 – Connected pilot checkout UI
+
+The responsive local dashboard connects the previously independent simulation, transaction, review, receipt and economics endpoints. Select a synthetic cart, inspect the result, enter the local operator token, and create a pilot transaction only when the server classifies the cart as INSTANT_APPROVED. Retrieve a printable test document or cancel the unpaid transaction. A flagged cart remains in the operator review workflow; recording a note does not approve payment or automatically reopen a transaction.
+
+The UI renders untrusted values as text, disables transaction controls during requests, clears the previous document when a new capture starts or a cancellation succeeds, and keeps the operator token out of browser storage. The print action prints the marked test document only. The interface does not call Stripe, authorize a payment or open a physical gate. If a browser reload loses the current selection, the server's previously recorded transaction is retained; transaction recovery/history UX remains future work.
+
+The Chromium tests start a real local Uvicorn server with an isolated SQLite database and exercise the checkout, receipt, cancellation, flagged review and economics flows at 390x844 and 1280x900 viewports, including horizontal overflow and browser error assertions. These are actual browser interactions with synthetic input, not a physical store or payment acceptance test. CI installs Chromium for those tests. A running or queued workflow is not evidence of success.
+
+Production UX still requires verified device and merchant identities, actual sensor data, corrected cart workflows, accessibility assessment, external payment and fiscal integration, Android integration and physical store testing. Do not expose this local pilot publicly.
