@@ -11,6 +11,7 @@ from fastapi import APIRouter,Header,HTTPException
 from pydantic import Field
 from typing import Literal
 from .models import Strict
+from .swarm_memory import objective,recall
 
 ROLES=("MasterAgent","Architect","VisionAI","Hardware","Android","Backend","Payment","Security","Quality","Release")
 LEASE_SECONDS=240
@@ -62,7 +63,7 @@ def schema(c):
 def detail(c,rid):
     row=c.execute("SELECT id,goal,settings,state,created_at FROM swarm_runs WHERE id=?",(rid,)).fetchone()
     if row is None: raise HTTPException(404,"Development run not found")
-    tasks=[dict(number=n,role=r,state=s,attempts=a,evidence=json.loads(e) if e else None,message=m)
+    tasks=[dict(number=n,role=r,state=s,attempts=a,evidence=json.loads(e) if e else None,message=m,objective=objective(n,r))
         for n,r,s,a,e,m in c.execute("SELECT number,role,state,attempts,evidence,message FROM swarm_sprints WHERE run_id=? ORDER BY number",(rid,))]
     return dict(id=row[0],goal=row[1],settings=json.loads(row[2]),state=row[3],created_at=row[4],roles=list(ROLES),
         sprints=tasks,proposals_ready=sum(t["state"]=="PROPOSAL_READY" for t in tasks),
@@ -109,6 +110,16 @@ def build_swarm_router(connection):
             row=c.execute("SELECT id FROM swarm_runs ORDER BY created_at DESC LIMIT 1").fetchone()
             return detail(c,row[0]) if row else None
 
+    @router.get("/runs/{rid}/memory")
+    def memory(rid:str,x_swarm_token:str|None=Header(default=None)):
+        auth(x_swarm_token)
+        with closing(connection()) as c,c:
+            schema(c)
+            if not c.execute("SELECT 1 FROM swarm_runs WHERE id=?",(rid,)).fetchone():
+                raise HTTPException(404,"Development run not found")
+            return {"repository":"niknight1403/Auto-kasse","entries":recall(c,rid,101),
+                "scope":"local_recorded_evidence","cross_repository":False}
+
     @router.post("/runs/{rid}/{action}")
     def control(rid:str,action:Literal["pause","resume","stop"],x_swarm_token:str|None=Header(default=None)):
         auth(x_swarm_token)
@@ -146,7 +157,7 @@ def build_swarm_router(connection):
             n,role,attempts=task
             lease=secrets.token_urlsafe(32)
             c.execute("UPDATE swarm_sprints SET state='RUNNING',attempts=?,lease=?,expires=? WHERE run_id=? AND number=?",(attempts+1,lease,time.time()+LEASE_SECONDS,rid,n))
-            return {"run_id":rid,"sprint":n,"role":role,"lease":lease,"goal":goal,"settings":json.loads(settings),"lease_seconds":LEASE_SECONDS}
+            return {"run_id":rid,"sprint":n,"role":role,"lease":lease,"goal":goal,"settings":json.loads(settings),"lease_seconds":LEASE_SECONDS,"objective":objective(n,role),"memory":recall(c,rid,n)}
 
     @router.post("/worker/checkpoint")
     def checkpoint(body:Lease,x_swarm_worker_token:str|None=Header(default=None)):
@@ -181,6 +192,8 @@ def build_swarm_router(connection):
             if local.get("passed") is not True or len(runs)!=2 or [r.get("run") for r in runs]!=[1,2] or any(type(r.get("exit_code")) is not int or r["exit_code"]!=0 for r in runs):
                 raise HTTPException(422,"Two successful isolated test runs required")
         if body.outcome=="MERGED":
+            if "paths" in body.evidence and (not isinstance(body.evidence["paths"],list) or body.evidence["paths"]!=[body.evidence.get("path")]):
+                raise HTTPException(422,"Multi-file bundles require independent review")
             p=body.evidence.get("publication") or {}
             checks=p.get("checks") or {}
             if p.get("publication_scope") not in ("documentation","reviewed_roi_refactor"):
