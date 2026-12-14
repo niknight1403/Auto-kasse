@@ -115,6 +115,7 @@ def detect(model,image,*,sizes=(32,48,64,96,128),stride_fraction=.5,min_score=.5
                 if labels[best]!=BACKGROUND and scores[best]>=min_score and margin>=min_margin:
                     candidates.append({"sku_id":labels[best],"box_xywh":[x,y,size,size],
                         "score":float(scores[best]),"margin":margin})
+    if len(candidates)>1000: raise ValueError("Too many candidate windows; review required")
     # Suppress overlapping hypotheses, but reject strongly overlapping rival classes.
     accepted=[];ambiguous=0
     candidates.sort(key=lambda c:(-c["score"],-c["margin"],c["sku_id"],c["box_xywh"]))
