@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: v2.1.0-pilot.1
+      TAG: v3.0.0-pilot.1
     steps:
       - uses: actions/checkout@v4
       - name: Require successful verification on this exact main commit
@@ -59,13 +59,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets apk-download
-          gh run download "$ANDROID_RUN" --name Auto-kasse-2.1.0-pilot.1-debug --dir apk-download
+          gh run download "$ANDROID_RUN" --name Auto-kasse-3.0.0-pilot.1-debug --dir apk-download
           mapfile -t apks < <(find apk-download -type f -name '*.apk')
           test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" release-assets/CartPulse-2.1.0-pilot.1-debug.apk
+          cp "${apks[0]}" release-assets/CartPulse-3.0.0-pilot.1-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs release-assets/*.apk > release-assets/android-signature.txt
-          git archive --format=zip --prefix=CartPulse-2.1.0-pilot.1/ -o release-assets/CartPulse-2.1.0-pilot.1-source.zip "$GITHUB_SHA"
-          git archive --format=tar.gz --prefix=cartpulse-backend/ -o release-assets/CartPulse-2.1.0-pilot.1-backend.tar.gz "$GITHUB_SHA" src requirements.txt requirements-camera.txt Dockerfile docker-compose.yml .env.example docs README.md
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging release-assets/*.apk > release-assets/android-package.txt
+          grep -F "package: name='com.cartpulse.gate' versionCode='6' versionName='3.0.0-pilot.1'" release-assets/android-package.txt
+          git archive --format=zip --prefix=CartPulse-3.0.0-pilot.1/ -o release-assets/CartPulse-3.0.0-pilot.1-source.zip "$GITHUB_SHA"
+          git archive --format=tar.gz --prefix=cartpulse-backend/ -o release-assets/CartPulse-3.0.0-pilot.1-backend.tar.gz "$GITHUB_SHA" src requirements.txt requirements-camera.txt Dockerfile Dockerfile.swarm-test docker-compose.yml .env.example docs tests scripts README.md
           printf 'commit=%s\nandroid_run=%s\nrelease_type=local-pilot-not-production\n' "$GITHUB_SHA" "$ANDROID_RUN" > release-assets/BUILD-INFO.txt
           (cd release-assets && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Build and smoke-test actual backend container
@@ -74,7 +76,8 @@ jobs:
         run: |
           set -euo pipefail
           docker build -t cartpulse:pilot .
-          docker run -d --name cartpulse-pilot-smoke -p 127.0.0.1:8000:8000 cartpulse:pilot
+          export CARTPULSE_SWARM_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          docker run -d --name cartpulse-pilot-smoke -e CARTPULSE_SWARM_TOKEN -p 127.0.0.1:8000:8000 cartpulse:pilot
           trap 'docker logs cartpulse-pilot-smoke; docker rm -f cartpulse-pilot-smoke' EXIT
           for i in $(seq 1 50); do
             if curl -fsS http://127.0.0.1:8000/api/health > /tmp/health.json; then break; fi
@@ -84,10 +87,20 @@ jobs:
           python -c 'import json; d=json.load(open("/tmp/health.json")); assert d["status"]=="ok" and not d["payments"] and not d["physical_gate"]'
           curl -fsS -X POST http://127.0.0.1:8000/api/simulate/normal > /tmp/cart.json
           python -c 'import json; d=json.load(open("/tmp/cart.json")); assert d["grand_total_cents"]==448 and not d["payment_authorized"] and not d["gate_open"]'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/swarm/runtime)" = 401
+          curl -fsS -H "X-Swarm-Token: $CARTPULSE_SWARM_TOKEN" http://127.0.0.1:8000/api/swarm/runtime > /tmp/runtime.json
+          python -c 'import json; d=json.load(open("/tmp/runtime.json")); assert d["contact"]=="NEVER_REPORTED" and not d["ready"] and not d["inference_verified"]'
+          curl -fsS -H "X-Swarm-Token: $CARTPULSE_SWARM_TOKEN" -H 'Content-Type: application/json' -d '{"goal":"Verify local Swarm release control","sprint_limit":100}' http://127.0.0.1:8000/api/swarm/runs > /tmp/swarm.json
+          python -c 'import json; d=json.load(open("/tmp/swarm.json")); assert d["state"]=="RUNNING" and len(d["sprints"])==100 and len(d["roles"])==10 and d["verified_sprints"]==0'
+          rid="$(python -c 'import json; print(json.load(open("/tmp/swarm.json"))["id"])')"
+          for action in pause resume stop; do
+            curl -fsS -X POST -H "X-Swarm-Token: $CARTPULSE_SWARM_TOKEN" "http://127.0.0.1:8000/api/swarm/runs/$rid/$action" > /tmp/swarm-state.json
+            python -c 'import json,sys; d=json.load(open("/tmp/swarm-state.json")); assert d["state"]=={"pause":"PAUSED","resume":"RUNNING","stop":"STOPPED"}[sys.argv[1]] and d["verified_sprints"]==0' "$action"
+          done
       - uses: actions/upload-artifact@v4
         if: steps.gate.outputs.ready == 'true'
         with:
-          name: CartPulse-2.1.0-pilot.1-release-assets
+          name: CartPulse-3.0.0-pilot.1-release-assets
           path: release-assets/
           if-no-files-found: error
       - name: Publish pilot prerelease only
@@ -99,4 +112,4 @@ jobs:
           if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
             echo "Tag already exists; refusing to overwrite"; exit 1
           fi
-          gh release create "$TAG" release-assets/* --target "$GITHUB_SHA" --prerelease --title "CartPulse AI 2.1.0 – Retail Hardware Pilot 1" --notes-file docs/RELEASE_PILOT.md
+          gh release create "$TAG" release-assets/* --target "$GITHUB_SHA" --prerelease --title "CartPulse AI 3.0.0 – Autonomous Swarm Pilot 1" --notes-file docs/RELEASE_PILOT.md
