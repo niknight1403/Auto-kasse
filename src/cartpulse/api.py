@@ -7,6 +7,7 @@ from contextlib import closing
 from typing import Literal
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from . import __version__
 from .engine import CartPulseGateEngine
 from .models import GatePassInput
 from .simulator import sample
@@ -21,7 +22,7 @@ from .commercial import build_commercial_router
 from .catalog_import import configured_catalog, fingerprint
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-app=FastAPI(title="CartPulse Gate – local pilot",version="1.2.0")
+app=FastAPI(title="CartPulse Gate – local pilot",version=__version__)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
 engine=CartPulseGateEngine(configured_catalog())
 demo_engine=CartPulseGateEngine()
