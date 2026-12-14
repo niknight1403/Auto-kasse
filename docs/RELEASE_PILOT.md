@@ -21,7 +21,7 @@ Open http://127.0.0.1:8000. Alternatively use the included Docker Compose config
 
 ## Publication gate
 
-The manual Pilot prerelease workflow must run on main. It requires successful Android (build and emulator) and Python (API and desktop/mobile Chromium) push workflows for that exact commit. It packages the verified debug APK, verifies its signing certificate, archives the tracked sources and backend/web files, calculates asset checksums, and smoke-tests a freshly built Docker image before publishing an explicitly marked prerelease. It refuses to overwrite an existing tag. CI and workflow results must be inspected; this document alone is not evidence that the gate passed.
+The Pilot prerelease workflow runs automatically after successful trusted main push verification workflows, or may be manually dispatched on main. It skips publication while either exact-commit check is missing, when main has advanced, or when the release tag already exists. It requires successful Android (build and emulator) and Python (API and desktop/mobile Chromium) push workflows for that exact commit. It packages the verified debug APK, verifies its signing certificate, archives the tracked sources and backend/web files, calculates asset checksums, and smoke-tests a freshly built Docker image before publishing an explicitly marked prerelease. It refuses to overwrite an existing tag. CI and workflow results must be inspected; this document alone is not evidence that the gate passed.
 
 ## Production blockers
 

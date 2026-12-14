@@ -1,6 +1,10 @@
 name: Pilot prerelease
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [Android verification, Python pilot verification]
+    branches: [main]
+    types: [completed]
 permissions:
   contents: write
   actions: read
@@ -9,7 +13,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_sha == github.sha))
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -17,21 +27,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Require successful verification on this exact main commit
+        id: gate
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "Main advanced; no publication"; exit 0
+          fi
+          if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag already exists; no publication"; exit 0
+          fi
           for workflow in android.yml pilot.yml; do
             run="$(gh run list --workflow "$workflow" --commit "$GITHUB_SHA" --event push --branch main --limit 20 --json databaseId,status,conclusion --jq '[.[] | select(.status=="completed" and .conclusion=="success")][0].databaseId // empty')"
-            test -n "$run" || { echo "Missing successful $workflow for this commit"; exit 1; }
+            if [ -z "$run" ]; then
+              echo "Missing successful $workflow for this commit"
+              if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then exit 1; fi
+              exit 0
+            fi
             echo "$workflow: $run" >> "$GITHUB_STEP_SUMMARY"
             if [ "$workflow" = android.yml ]; then echo "ANDROID_RUN=$run" >> "$GITHUB_ENV"; fi
           done
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - uses: android-actions/setup-android@v3
+        if: steps.gate.outputs.ready == 'true'
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
       - name: Assemble verified pilot assets
+        if: steps.gate.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -46,6 +69,7 @@ jobs:
           printf 'commit=%s\nandroid_run=%s\nrelease_type=local-pilot-not-production\n' "$GITHUB_SHA" "$ANDROID_RUN" > release-assets/BUILD-INFO.txt
           (cd release-assets && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Build and smoke-test actual backend container
+        if: steps.gate.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -61,11 +85,13 @@ jobs:
           curl -fsS -X POST http://127.0.0.1:8000/api/simulate/normal > /tmp/cart.json
           python -c 'import json; d=json.load(open("/tmp/cart.json")); assert d["grand_total_cents"]==448 and not d["payment_authorized"] and not d["gate_open"]'
       - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.ready == 'true'
         with:
           name: CartPulse-2.0.0-pilot.1-release-assets
           path: release-assets/
           if-no-files-found: error
       - name: Publish pilot prerelease only
+        if: steps.gate.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
