@@ -12,3 +12,15 @@ Build: install JDK 17, Android SDK 35 and Gradle 8.11.1, then run `gradle :app:a
 Run domain tests: `mkdir -p out && javac --release 17 -d out app/src/main/java/com/cartpulse/gate/Checkout.java tests/CheckoutTest.java && java -cp out com.cartpulse.gate.CheckoutTest`.
 
 See [APK audit](docs/APK-AUDIT.md). The original binary, credentials and signing key are not published. An in-place installation over the original requires its signing key; do not uninstall a production app without backing up data. Backend contract, hardware, real payment, receipt/fiscal compliance, barcode scanning and full original feature parity remain unverified or unimplemented.
+
+## CartPulse Python Pilot 1.2.0
+Local-only dual-view pilot: sensor-fusion checkout and executive dashboard. No real payment, gate commands, TSE or camera driver. Sample prices and simulated data are not production receipts.
+
+```sh
+python -m venv .venv
+# activate the environment
+pip install -r requirements.txt
+PYTHONPATH=src python -m pytest -q tests/test_pilot.py
+PYTHONPATH=src python -m uvicorn cartpulse.api:app --host 127.0.0.1 --port 8000
+```
+Open http://localhost:8000 on the device running the server. Or run `docker compose up --build`. See docs/PILOT.md.

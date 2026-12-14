@@ -1,0 +1,61 @@
+from pathlib import Path
+import hashlib
+import json
+import os
+import sqlite3
+from contextlib import closing
+from typing import Literal
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from .engine import CartPulseGateEngine
+from .models import GatePassInput
+from .simulator import sample
+
+app=FastAPI(title="CartPulse Gate – local pilot",version="1.2.0")
+engine=CartPulseGateEngine()
+def connection():
+    path=Path(os.getenv("CARTPULSE_DB","pilot-data/pilot.sqlite3"))
+    path.parent.mkdir(parents=True,exist_ok=True)
+    conn=sqlite3.connect(path,timeout=10)
+    conn.execute("CREATE TABLE IF NOT EXISTS passes (pass_id TEXT PRIMARY KEY, source TEXT NOT NULL, digest TEXT NOT NULL, status TEXT NOT NULL, latency REAL NOT NULL, total INTEGER NOT NULL, result TEXT NOT NULL)")
+    return conn
+
+@app.middleware("http")
+async def local_only(request:Request,call_next):
+    # This pilot has no auth; bind to loopback or use the provided loopback Docker port.
+    if request.headers.get("origin") not in (None,"http://localhost:8000","http://127.0.0.1:8000"):
+        return JSONResponse({"detail":"Origin rejected"},status_code=403)
+    response=await call_next(request)
+    response.headers["Cache-Control"]="no-store"
+    response.headers["X-Content-Type-Options"]="nosniff"
+    return response
+
+def evaluate(g,source):
+    digest=hashlib.sha256(g.model_dump_json().encode()).hexdigest()
+    result=engine.process_gate_pass(g)
+    with closing(connection()) as c, c:
+        c.execute("INSERT OR IGNORE INTO passes VALUES (?,?,?,?,?,?,?)",(g.pass_id,source,digest,result["status"],result["processing_latency_ms"],result["grand_total_cents"],json.dumps(result)))
+        row=c.execute("SELECT source,digest,result FROM passes WHERE pass_id=?",(g.pass_id,)).fetchone()
+        if row[:2]!=(source,digest): raise HTTPException(409,"Pass ID already used for different input")
+        return json.loads(row[2])
+
+@app.get("/api/health")
+def health():
+    return {"status":"ok","mode":"local_pilot","payments":False,"physical_gate":False}
+@app.get("/api/catalog")
+def catalog():
+    return engine.catalog.list_all()
+@app.post("/api/gate-pass")
+def gate(g:GatePassInput):
+    return evaluate(g,"submitted_unverified")
+@app.post("/api/simulate/{scenario}")
+def simulate(scenario:Literal["normal","weight","confidence","unknown"]):
+    return evaluate(sample(scenario),"synthetic")
+@app.get("/api/roi")
+def roi():
+    with closing(connection()) as c:
+        rows=c.execute("SELECT source,status,COUNT(*),AVG(latency),SUM(total) FROM passes GROUP BY source,status").fetchall()
+    return {"pilot_only":True,"actual_revenue":None,"actual_roi":None,"groups":[dict(source=s,status=t,passes=n,mean_processing_ms=round(l,3),illustrative_cart_total_cents=v) for s,t,n,l,v in rows]}
+@app.get("/",response_class=HTMLResponse)
+def home():
+    return (Path(__file__).parent/"index.html").read_text(encoding="utf-8")
