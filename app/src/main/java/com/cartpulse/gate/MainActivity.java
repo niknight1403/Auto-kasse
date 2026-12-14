@@ -29,7 +29,10 @@ public final class MainActivity extends Activity {
         scroll.addView(root);setContentView(scroll);
         text("CARTPULSE / AUTO-KASSE",24,0xff75e4c4);
         text("TESTMODUS · Keine echte Zahlung oder Schrankensteuerung",16,0xffffd18a);
-        text("Artikel erfassen",20,Color.WHITE);
+        if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){
+            button("Backend-Pilot öffnen",()->startActivity(new android.content.Intent(this,PilotActivity.class)));
+        }
+        text("Artikel erfassen · Offline-Pilot",20,Color.WHITE);
         name=input("Artikelname",InputType.TYPE_CLASS_TEXT);
         price=input("Preis in Cent",InputType.TYPE_CLASS_NUMBER);
         grams=input("Einzelgewicht in Gramm",InputType.TYPE_CLASS_NUMBER);
