@@ -13,6 +13,7 @@ from .swarm_sandbox import check_candidate
 from .swarm_publish import Publisher,client as github_client,safe_document
 from .swarm_review import CODE_PATH,review
 from .swarm_bundle import validate as validate_bundle,replacements,unified_diff
+from .swarm_runtime import probe_runtime
 
 API="http://127.0.0.1:8000/api/swarm/worker"
 OLLAMA="http://127.0.0.1:11434"
@@ -114,12 +115,17 @@ def call(client,path,body=None):
     r.raise_for_status()
     return r.json()
 
-def run_one(control,inference,root,output,model,publisher=None):
+def run_one(control,inference,root,output,model,publisher=None,runtime_report=None):
     task=call(control,"/claim")
     if task is None: return False
     lease={k:task[k] for k in ("run_id","sprint","lease")}
     evidence={}
+    def checkpoint():
+        call(control,"/checkpoint",lease)
+        if runtime_report is not None:
+            call(control,"/heartbeat",{**runtime_report,"phase":"WORKING"})
     try:
+        checkpoint()
         base=revision(root)
         if publisher is not None:
             base=publisher.main()
@@ -127,14 +133,14 @@ def run_one(control,inference,root,output,model,publisher=None):
             if git(root,"rev-parse","FETCH_HEAD").decode().strip()!=base:
                 raise ValueError("Main changed while fetching")
         files=context(root,base,task["role"])
-        call(control,"/checkpoint",lease)
+        checkpoint()
         archive=git(root,"archive","--format=tar",base)
         repair_hint=None
         for attempt in range(2 if task["settings"]["repair"] else 1):
-            call(control,"/checkpoint",lease)
+            checkpoint()
             proposal=infer(inference,model,task,files,repair_hint)
-            call(control,"/checkpoint",lease)
-            checks=check_candidate(archive,proposal,lambda:call(control,"/checkpoint",lease))
+            checkpoint()
+            checks=check_candidate(archive,proposal,checkpoint)
             code_review=None
             if proposal.get("path")==CODE_PATH:
                 try:
@@ -148,7 +154,7 @@ def run_one(control,inference,root,output,model,publisher=None):
         if not checks["passed"]:
             call(control,"/result",{**lease,"outcome":"BLOCKED","evidence":evidence,"message":"Candidate failed isolated Python regressions"})
             return True
-        call(control,"/checkpoint",lease)
+        checkpoint()
         outcome="PROPOSAL_READY"
         eligible_doc=safe_document(proposal.get("path")) and task["role"] not in ("Payment","Security")
         eligible_code=(publisher is not None and publisher.allow_safe_code and task["role"]=="Backend"
@@ -157,7 +163,7 @@ def run_one(control,inference,root,output,model,publisher=None):
             def record(publication):
                 evidence["publication"]={**evidence.get("publication",{}),**publication}
                 call(control,"/progress",{**lease,"evidence":evidence})
-            publisher.publish(task,base,proposal,evidence,lambda:call(control,"/checkpoint",lease),record)
+            publisher.publish(task,base,proposal,evidence,checkpoint,record)
             outcome="MERGED"
         call(control,"/result",{**lease,"outcome":outcome,"evidence":evidence,"message":proposal["summary"]})
     except (httpx.HTTPError,ValueError,KeyError,TypeError,OSError,subprocess.SubprocessError) as exc:
@@ -197,12 +203,14 @@ def main():
             if args.publish_safe_code and os.getenv("CARTPULSE_SWARM_CODE_PUBLISH_ENABLED")!="1":
                 parser.error("Explicit safe-code publication opt-in required")
             publisher=Publisher(stack.enter_context(github_client(os.getenv("CARTPULSE_SWARM_GITHUB_TOKEN",""))),allow_safe_code=args.publish_safe_code)
-        # Only installed model blobs (no auto-pull or remote service fallback).
-        r=inference.get(OLLAMA+"/api/tags");r.raise_for_status()
-        installed=[m for m in r.json().get("models",[]) if m.get("name")==args.model and not m.get("remote_model") and isinstance(m.get("size"),int) and m["size"]>1000000]
-        if not installed: parser.error("Model not confirmed as locally installed")
+        # Re-probe local prerequisites before claiming any work.
         while True:
-            try: worked=run_one(control,inference,root,output,args.model,publisher)
+            worked=False
+            try:
+                report=probe_runtime(inference,args.model)
+                call(control,"/heartbeat",report)
+                if report["phase"]=="IDLE":
+                    worked=run_one(control,inference,root,output,args.model,publisher,report)
             except httpx.HTTPError:
                 worked=False
             if args.once: break
