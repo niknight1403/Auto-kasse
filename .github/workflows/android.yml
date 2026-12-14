@@ -17,7 +17,8 @@ jobs:
           javac --release 17 -d out app/src/main/java/com/cartpulse/gate/Checkout.java tests/CheckoutTest.java
           java -cp out com.cartpulse.gate.CheckoutTest
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'

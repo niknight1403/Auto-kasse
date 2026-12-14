@@ -10,8 +10,11 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from .engine import CartPulseGateEngine
 from .models import GatePassInput
 from .simulator import sample
+from .economics import RoiScenario, calculate_roi
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 app=FastAPI(title="CartPulse Gate – local pilot",version="1.2.0")
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
 engine=CartPulseGateEngine()
 def connection():
     path=Path(os.getenv("CARTPULSE_DB","pilot-data/pilot.sqlite3"))
@@ -56,6 +59,10 @@ def roi():
     with closing(connection()) as c:
         rows=c.execute("SELECT source,status,COUNT(*),AVG(latency),SUM(total) FROM passes GROUP BY source,status").fetchall()
     return {"pilot_only":True,"actual_revenue":None,"actual_roi":None,"groups":[dict(source=s,status=t,passes=n,mean_processing_ms=round(l,3),illustrative_cart_total_cents=v) for s,t,n,l,v in rows]}
+@app.post("/api/roi/scenario")
+def roi_scenario(scenario:RoiScenario):
+    return calculate_roi(scenario)
+
 @app.get("/",response_class=HTMLResponse)
 def home():
     return (Path(__file__).parent/"index.html").read_text(encoding="utf-8")
