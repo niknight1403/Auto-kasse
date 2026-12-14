@@ -49,7 +49,7 @@ button{min-height:44px;font-weight:600}a:focus-visible,input:focus-visible,selec
 <label><input id="swarm-release" type="checkbox" checked> Pilot-APK anfordern</label>
 <p class="notice">Ein separater lokaler Worker erzeugt und prüft Änderungen. Optionaler Auto-Merge gilt für Dokumentation und ausdrücklich aktivierte, mathematisch gleichwertige ROI-Refactorings. Sonstiger Programmcode bleibt in der Review-Warteschlange. Die APK ist ein CI-Debug-Artefakt, kein neues Produktrelease.</p>
 <div><button id="swarm-start">Start</button><button id="swarm-pause">Pause</button><button id="swarm-resume">Fortsetzen</button><button id="swarm-stop">Stopp</button><button id="swarm-refresh">Aktualisieren</button></div>
-<pre id="swarm-status" role="status">Nicht verbunden</pre><div id="swarm-roles"></div><pre id="swarm-history"></pre>
+<pre id="swarm-status" role="status">Nicht verbunden</pre><pre id="swarm-runtime" role="status">Entwicklungscomputer: noch nicht geprüft</pre><div id="swarm-roles"></div><pre id="swarm-history"></pre>
 </section></main><script>
 const result=document.getElementById('result'),stats=document.getElementById('stats');
 const money=n=>(n/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
@@ -144,10 +144,18 @@ function showSwarm(data){
  for(const role of data.roles){const line=document.createElement('p');const tasks=data.sprints.filter(t=>t.role===role);line.textContent=role+' · '+tasks.filter(t=>t.state==='PROPOSAL_READY'||t.state==='MERGED').length+'/'+tasks.length+' Vorschläge · '+(tasks.some(t=>t.state==='RUNNING')?'arbeitet':tasks.some(t=>t.state==='BLOCKED')?'blockiert':'wartet');roles.append(line);}
  history.textContent=data.sprints.filter(t=>t.state!=='QUEUED').map(t=>'Sprint '+t.number+' · '+t.role+' · '+t.state+(t.objective?' · Welle '+t.objective.wave+' · '+t.objective.phase:'')+(t.evidence&&Array.isArray(t.evidence.paths)?' · '+t.evidence.paths.length+' Datei(en): '+t.evidence.paths.join(', '):'')+(t.message?' · '+t.message:'')+(t.evidence&&t.evidence.code_review?' · Symbolische Prüfung bestanden':'')+(t.evidence&&t.evidence.publication&&t.evidence.publication.pr_url?' · '+t.evidence.publication.pr_url:'')).join('\n');
 }
+async function showSwarmRuntime(){
+ const out=document.getElementById('swarm-runtime');
+ try{
+  const d=await swarmRequest('/runtime');
+  const contact=d.contact==='NEVER_REPORTED'?'Kein Worker gemeldet':d.contact==='STALE_REPORT'?'Worker-Meldung veraltet':'Aktuelle Worker-Meldung';
+  out.textContent=contact+' · '+(d.ready?'Lokale Voraussetzungen gemeldet':'Nicht bereit')+(d.model?' · Modell: '+d.model:'')+(d.reason&&d.reason!=='NONE'?' · '+d.reason:'')+(d.phase?' · '+d.phase:'')+' · Kein Live-Inferenznachweis';
+ }catch(e){out.textContent='Worker-Status nicht verfügbar';}
+}
 async function showSwarmMemory(){
  if(!swarmId)return;
  const memory=await swarmRequest('/runs/'+swarmId+'/memory');
- const out=document.createElement('pre');out.id='swarm-memory';out.textContent='Projektgedächtnis · lokale Nachweise\\n'+(memory.entries.map(e=>'Sprint '+e.sprint+' · '+e.role+' · '+e.state+' · '+(e.recorded_integrated?'Merge protokolliert':'Nicht integriert')+' · '+e.paths.join(', ')).join('\\n')||'Noch keine Nachweise');
+ const out=document.createElement('pre');out.id='swarm-memory';out.textContent='Projektgedächtnis · lokale Nachweise\n'+(memory.entries.map(e=>'Sprint '+e.sprint+' · '+e.role+' · '+e.state+' · '+(e.recorded_integrated?'Merge protokolliert':'Nicht integriert')+' · '+e.paths.join(', ')).join('\n')||'Noch keine Nachweise');
  document.getElementById('swarm-history').after(out);
 }
 async function swarmAction(action){
@@ -156,6 +164,7 @@ async function swarmAction(action){
   if(action==='start'){showSwarm(await swarmRequest('/runs','POST',{goal:document.getElementById('swarm-goal').value,sprint_limit:Number(document.getElementById('swarm-limit').value),repair:document.getElementById('swarm-repair').checked,auto_merge:document.getElementById('swarm-merge').checked,pilot_release:document.getElementById('swarm-release').checked}));}
   else if(action==='refresh')showSwarm(await swarmRequest('/runs/latest'));
   else{if(!swarmId)throw Error('Zuerst Status aktualisieren');showSwarm(await swarmRequest('/runs/'+swarmId+'/'+action,'POST'));}
+  await showSwarmRuntime();
   await showSwarmMemory();
  }catch(e){document.getElementById('swarm-status').textContent=e.message;}finally{swarmBusy=false;swarmButtons.forEach(b=>b.disabled=false);}
 }

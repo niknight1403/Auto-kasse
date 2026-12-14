@@ -22,7 +22,7 @@ TESTS=("tests/test_pilot.py","tests/test_vision.py","tests/test_scale.py","tests
        "tests/test_intelligence.py","tests/test_enterprise.py","tests/test_commercial.py",
        "tests/test_recovery.py","tests/test_fiscal_audit.py","tests/test_capture.py",
        "tests/test_geometry.py","tests/test_detector.py","tests/test_association.py",
-       "tests/test_dataset.py","tests/test_live_fusion.py","tests/test_hardware_diagnostics.py","tests/test_swarm.py","tests/test_swarm_publish.py","tests/test_swarm_review.py","tests/test_swarm_workspace.py")
+       "tests/test_dataset.py","tests/test_live_fusion.py","tests/test_hardware_diagnostics.py","tests/test_swarm.py","tests/test_swarm_publish.py","tests/test_swarm_review.py","tests/test_swarm_workspace.py","tests/test_swarm_runtime.py")
 
 def materialize(root,archive):
     if len(archive)>MAX_ARCHIVE: raise ValueError("Source archive exceeds limit")
