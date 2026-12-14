@@ -44,7 +44,10 @@ def digest(rgb):
 def train(manifest):
     manifest=Path(manifest).resolve(strict=True)
     if manifest.stat().st_size>2_000_000: raise ValueError("Manifest too large")
-    rows=json.loads(manifest.read_text())
+    return train_examples(manifest.parent,json.loads(manifest.read_text()))
+
+def train_examples(root,rows):
+    root=Path(root).resolve(strict=True)
     if not isinstance(rows,list) or not 9<=len(rows)<=2000:
         raise ValueError("Expected 9 to 2000 labeled crops")
     examples=[Example.model_validate(r) for r in rows]
@@ -53,8 +56,8 @@ def train(manifest):
         raise ValueError("Need background and at least two SKUs, three crops per class")
     x=[];y=[];seen=set()
     for row in examples:
-        p=(manifest.parent/row.image).resolve(strict=True)
-        if not p.is_relative_to(manifest.parent): raise ValueError("Image outside dataset")
+        p=(root/row.image).resolve(strict=True)
+        if not p.is_relative_to(root): raise ValueError("Image outside dataset")
         rgb=load_image(p)
         if min(rgb.shape[:2])<16: raise ValueError("Crop too small")
         key=digest(rgb)

@@ -1,0 +1,15 @@
+# CartPulse 2.1 – Dataset and holdout evaluation
+
+Use Python with requirements.txt and requirements-camera.txt. Work with authorized product-only imagery in a private dataset directory. Do not commit raw merchant images, models, manifests or reports containing private data.
+
+The dataset manifest is JSON with schema_version: 1, source (synthetic_fixture or merchant_labeled_unverified), training (9–2000 labeled crop records) and holdout (2–200 annotated larger scenes). A training record contains image (relative path), session_id and sku_id. A holdout record contains image, session_id and objects; each object contains sku_id and box_xywh in decoded image pixels. Training needs at least two known product classes and __background__, at least three examples per class. Holdout needs every trained SKU and at least one empty scene. Label out-of-catalog products __unknown__ in holdout only. Distinct session IDs must represent genuinely independent acquisition sessions; do not relabel the same session to bypass separation.
+
+```sh
+PYTHONPATH=src python -m cartpulse.dataset private-dataset/manifest.json private-dataset/model.json --sizes 32 48 64 96 128 > private-dataset/evaluation.json
+```
+
+The output model must not exist. The report fingerprints canonical manifest data and decoded images, model coefficients, and evaluation settings. The pipeline rejects identical decoded images, overlapping declared session IDs, paths escaping the dataset, invalid annotations and changed image content during processing. Exact duplicate detection cannot detect crops derived from the same scene, near duplicates, inaccurate annotations, or falsely declared session IDs. Keep train, development and final test sessions independent. Do not repeatedly tune parameters on the final holdout.
+
+The evaluator runs the trained detector on holdout scenes, matches same-SKU boxes one-to-one at IoU >= 0.5, and reports micro and per-SKU true positives, false positives, false negatives, precision and recall. Undefined ratios are null, not perfect scores. Exact scene detection requires every annotated object matched, no extra detections and no detector ambiguity; unknown objects prevent an exact match. Absolute SKU-count error includes unknown objects, and unknown overlap counts unknown boxes with any detection at IoU >= 0.5. Empty-scene false positives and ambiguous groups are reported separately. Unknown overlap is a limited proxy, not a complete measure of open-set recognition. Missing annotations can distort every metric.
+
+CI uses small synthetic examples to verify executable training/inference and metric accounting, plus leakage, annotation and matching regression cases. It does not measure retail accuracy. No production score threshold is implied or applied, no deployment or checkout authorization occurs, and all results require review. Physical pilot acceptance still requires representative independently labeled data, measured uncertainty, occlusion and similar packaging tests, store-specific camera calibration and independently verified weight fusion.
