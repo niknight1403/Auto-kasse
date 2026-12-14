@@ -26,7 +26,7 @@ def lease(task): return {k:task[k] for k in ("run_id","sprint","lease")}
 
 def finish(c,h,task,outcome="PROPOSAL_READY"):
     return c.post("/api/swarm/worker/result",headers=h,json={**lease(task),"outcome":outcome,
-        "message":"Test evidence fixture","evidence":{"base_commit":"a"*40,"proposal_sha256":"b"*64}})
+        "message":"Test evidence fixture","evidence":{"base_commit":"a"*40,"proposal_sha256":"b"*64,"local_checks":{"passed":True,"runs":[{"run":1,"exit_code":0},{"run":2,"exit_code":0}]}}})
 
 def test_hundred_sprints_pause_stop_and_fencing(env):
     c,h,worker=env
