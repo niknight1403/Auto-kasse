@@ -15,6 +15,7 @@ services:
       - CARTPULSE_SWARM_TOKEN
       - CARTPULSE_SWARM_WORKER_TOKEN
       - CARTPULSE_SWARM_PUBLISH_ENABLED
+      - CARTPULSE_SWARM_CODE_PUBLISH_ENABLED
     volumes:
       - pilot-data:/app/pilot-data
 volumes:
