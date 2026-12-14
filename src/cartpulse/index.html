@@ -138,10 +138,17 @@ function showSwarm(data){
  swarmId=data?data.id:null;
  const status=document.getElementById('swarm-status'),roles=document.getElementById('swarm-roles'),history=document.getElementById('swarm-history');
  roles.replaceChildren();history.textContent='';
+ const oldMemory=document.getElementById('swarm-memory');if(oldMemory)oldMemory.remove();
  if(!data){status.textContent='Kein Entwicklungsauftrag';return;}
  status.textContent=data.state+' | Vorschläge: '+data.proposals_ready+'/'+data.sprints.length+' | verifiziert: '+data.verified_sprints+' | Auto-Merge: '+(data.safe_code_publish_configured?'Dokumentation + geprüfte ROI-Refactorings konfiguriert':data.auto_merge_available?'Dokumentation konfiguriert':'aus');
  for(const role of data.roles){const line=document.createElement('p');const tasks=data.sprints.filter(t=>t.role===role);line.textContent=role+' · '+tasks.filter(t=>t.state==='PROPOSAL_READY'||t.state==='MERGED').length+'/'+tasks.length+' Vorschläge · '+(tasks.some(t=>t.state==='RUNNING')?'arbeitet':tasks.some(t=>t.state==='BLOCKED')?'blockiert':'wartet');roles.append(line);}
- history.textContent=data.sprints.filter(t=>t.state!=='QUEUED').map(t=>'Sprint '+t.number+' · '+t.role+' · '+t.state+(t.message?' · '+t.message:'')+(t.evidence&&t.evidence.code_review?' · Symbolische Prüfung bestanden':'')+(t.evidence&&t.evidence.publication&&t.evidence.publication.pr_url?' · '+t.evidence.publication.pr_url:'')).join('\n');
+ history.textContent=data.sprints.filter(t=>t.state!=='QUEUED').map(t=>'Sprint '+t.number+' · '+t.role+' · '+t.state+(t.objective?' · Welle '+t.objective.wave+' · '+t.objective.phase:'')+(t.evidence&&Array.isArray(t.evidence.paths)?' · '+t.evidence.paths.length+' Datei(en): '+t.evidence.paths.join(', '):'')+(t.message?' · '+t.message:'')+(t.evidence&&t.evidence.code_review?' · Symbolische Prüfung bestanden':'')+(t.evidence&&t.evidence.publication&&t.evidence.publication.pr_url?' · '+t.evidence.publication.pr_url:'')).join('\n');
+}
+async function showSwarmMemory(){
+ if(!swarmId)return;
+ const memory=await swarmRequest('/runs/'+swarmId+'/memory');
+ const out=document.createElement('pre');out.id='swarm-memory';out.textContent='Projektgedächtnis · lokale Nachweise\\n'+(memory.entries.map(e=>'Sprint '+e.sprint+' · '+e.role+' · '+e.state+' · '+(e.recorded_integrated?'Merge protokolliert':'Nicht integriert')+' · '+e.paths.join(', ')).join('\\n')||'Noch keine Nachweise');
+ document.getElementById('swarm-history').after(out);
 }
 async function swarmAction(action){
  if(swarmBusy)return;swarmBusy=true;swarmButtons.forEach(b=>b.disabled=true);
@@ -149,6 +156,7 @@ async function swarmAction(action){
   if(action==='start'){showSwarm(await swarmRequest('/runs','POST',{goal:document.getElementById('swarm-goal').value,sprint_limit:Number(document.getElementById('swarm-limit').value),repair:document.getElementById('swarm-repair').checked,auto_merge:document.getElementById('swarm-merge').checked,pilot_release:document.getElementById('swarm-release').checked}));}
   else if(action==='refresh')showSwarm(await swarmRequest('/runs/latest'));
   else{if(!swarmId)throw Error('Zuerst Status aktualisieren');showSwarm(await swarmRequest('/runs/'+swarmId+'/'+action,'POST'));}
+  await showSwarmMemory();
  }catch(e){document.getElementById('swarm-status').textContent=e.message;}finally{swarmBusy=false;swarmButtons.forEach(b=>b.disabled=false);}
 }
 for(const action of ['start','pause','resume','stop','refresh'])document.getElementById('swarm-'+action).addEventListener('click',()=>swarmAction(action));
