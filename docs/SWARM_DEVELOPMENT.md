@@ -52,6 +52,10 @@ The 100 slots are divided into ten deterministic waves, each with a phase and ro
 
 A proposal may replace one to three existing files in its supplied role context. The combined replacement limit is 60 KB, with 24 KB per file. Duplicate, unchanged, out-of-context, traversal and protected paths are rejected. All candidate changes are materialized together in one disposable workspace, then tested in two separate isolated containers. The original checkout stays unchanged. A schema-2 content-addressed JSON bundle stores the run ID, combined diff and local evidence for review. Multi-file bundles remain private even when auto-merge is requested; the publisher still accepts only the previously approved single-file scopes. No new files, arbitrary commands, merged workspace accumulation or simultaneous agents are enabled. The Android connected dashboard shows wave, phase, changed paths and local evidence history. CI includes real two-file container regression runs and tests of memory continuity and publication rejection.
 
+## Worker runtime readiness
+
+The worker now rechecks the local Ollama model inventory and the actual Docker image before claiming any sprint. Missing local model or sandbox blocks claims and reports the reason. The controller stores only the most recent authenticated worker report; the dashboard distinguishes no report, a stale report and recent reported prerequisites. Idle reports expire after 30 seconds; working reports expire after 240 seconds, with checkpoints refreshing presence. This does not independently attest a remote computer, test model generation or guarantee the runtime remains available between probes. The worker and controller still require a separately running local computer, and the ten roles remain sequential. The existing queue can be created without a worker, but queued work is not counted as completed.
+
 ## Inspected portfolio sources
 
 The following sources were inspected on the user's GitHub main branches. CartPulse uses newly written Python adaptations of selected design principles, not copied whole projects or a claim that their services are deployed.
