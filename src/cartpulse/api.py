@@ -17,6 +17,7 @@ from .stripe_test import build_stripe_router
 from .receipts import build_receipt_router
 from .intelligence import build_intelligence_router
 from .enterprise import build_enterprise_router
+from .commercial import build_commercial_router
 from .catalog_import import configured_catalog, fingerprint
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -38,6 +39,7 @@ app.include_router(build_stripe_router(connection))
 app.include_router(build_receipt_router(connection))
 app.include_router(build_intelligence_router(connection))
 app.include_router(build_enterprise_router(connection))
+app.include_router(build_commercial_router(connection))
 
 @app.middleware("http")
 async def local_only(request:Request,call_next):
