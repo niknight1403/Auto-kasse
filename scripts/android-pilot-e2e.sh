@@ -4,6 +4,7 @@ tmp="$(mktemp -d)"
 export CARTPULSE_DB="$tmp/android.sqlite3"
 export CARTPULSE_OPERATOR_TOKEN="android-ci-test-only-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 export CARTPULSE_ENABLE_STRIPE_TEST=0
+export CARTPULSE_SWARM_TOKEN="android-ci-swarm-only-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 export PYTHONPATH=src
 unset CARTPULSE_CATALOG_FILE
 python -m uvicorn cartpulse.api:app --host 127.0.0.1 --port 8000 >"$tmp/server.log" 2>&1 &
