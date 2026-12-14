@@ -59,8 +59,12 @@ def build_commercial_router(connection):
             stores=json.loads(os.getenv("CARTPULSE_STORE_TOKENS","{}"))
         except ValueError:
             raise HTTPException(503,"Store credentials not configured")
-        if not isinstance(stores,dict) or not isinstance(stores.get(store_id),str) or len(stores[store_id])<32:
+        if not isinstance(stores,dict) or any(not isinstance(v,str) or len(v)<32 for v in stores.values()) or len(set(stores.values()))!=len(stores):
+            raise HTTPException(503,"Invalid store configuration")
+        if store_id not in stores:
             raise HTTPException(409,"Provision store credential first")
+        if any(compare_digest(v.encode(),x_commercial_admin_token.encode()) for v in stores.values()):
+            raise HTTPException(503,"Admin and store credentials must differ")
         with closing(connection()) as c,c:
             schema(c)
             c.execute("BEGIN IMMEDIATE")
