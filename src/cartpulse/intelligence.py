@@ -67,7 +67,7 @@ def calculate(plan:InventoryPlan):
         inventory_position_units=position,target_stock_units=target,
         projected_lead_time_shortfall_units=max(0,lead_need-position),
         recommended_order_units=recommended,pack_size=plan.pack_size,
-        stale_snapshot=(date.today()-plan.as_of).days>1,
+        stale_at_calculation=(date.today()-plan.as_of).days>1,
         requires_merchant_review=True,order_placed=False,actual_revenue=None,
         input_verified=False,pilot_only=True)
 
