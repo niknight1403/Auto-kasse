@@ -1,6 +1,6 @@
 # CartPulse AI / Auto-kasse
 
-## 2.0.0-pilot.1 – local retail pilot release candidate
+## 2.1.0-pilot.1 – retail hardware pilot release candidate
 
 Independent reconstruction of the supplied CartPulse Gate APK plus a local Python backend. This is not the recovered original source, not a production POS, and not authorized to charge customers or operate physical barriers.
 
@@ -25,6 +25,14 @@ Android: Java 17, Android SDK 35, Gradle 8.11.1; `gradle :app:assembleDebug`. Se
 - [Vision baseline](docs/VISION.md), [sensor integrity](docs/SENSOR_INTEGRITY.md), [serial scale](docs/HARDWARE_SCALE.md)
 - [Merchant catalog](docs/MERCHANT_CATALOG.md), [transactions](docs/TRANSACTIONS.md), [Stripe test adapter](docs/STRIPE_TEST.md), [test documents](docs/PILOT_RECEIPTS.md)
 - [Checkout interface](docs/CHECKOUT_UI.md), [retail planning](docs/RETAIL_INTELLIGENCE.md), [ERP interchange](docs/ENTERPRISE.md), [commercial pilot](docs/COMMERCIAL.md), [recovery](docs/RECOVERY.md)
+
+### Local hardware evaluation (optional)
+
+Install the additional CPU-only dependencies with `pip install -r requirements-camera.txt` on a trusted local pilot computer. Hardware modules are standalone CLIs, not an Android camera SDK or public service.
+
+- [Camera capture](docs/CAMERA_CAPTURE.md), [camera geometry](docs/CAMERA_GEOMETRY.md), [local object detector](docs/LOCAL_DETECTOR.md)
+- [Cross-camera association](docs/CROSS_CAMERA_ASSOCIATION.md), [dataset and evaluation](docs/DATASET_EVALUATION.md)
+- [Stationary sensor fusion](docs/LIVE_SENSOR_FUSION.md), [hardware preflight](docs/HARDWARE_DIAGNOSTICS.md), [non-fiscal audit](docs/FISCAL_AUDIT.md)
 
 ### Verification and releases
 
