@@ -15,7 +15,7 @@ button{min-height:44px;font-weight:600}a:focus-visible,input:focus-visible,selec
 [hidden]{display:none!important}
 @media(max-width:600px){main{padding:12px}section{padding:14px}button{max-width:100%}}
 @media print{body{background:white;color:black}main>*:not(#checkout){display:none}#checkout{background:white;border:0;color:black}#checkout>*:not(#pilot-receipt){display:none}#pilot-receipt{color:black;max-height:none;overflow:visible}}
-</style></head><body><main><header><div><div class="eyebrow">Retail technology · local pilot</div><h1>CartPulse AI</h1></div><div id="health-status" role="status">Verbindung wird geprüft</div></header><p class="notice">LOKALER PILOT · synthetische Testdaten · keine Zahlungen oder physische Freigaben</p><nav aria-label="Bereiche"><a href="#checkout">Checkout</a><a href="#operator">Mitarbeiter</a><a href="#executive">Kennzahlen</a><a href="#economics">Wirtschaftlichkeit</a><a href="#intelligence">Bestandsplanung</a></nav><section id="checkout"><h2>Shopper Checkout</h2><div class="stepbar" aria-label="Pilotfortschritt"><span id="step-scan" data-active="true">1 · Erfassen</span><span id="step-cart">2 · Prüfen</span><span id="step-transaction">3 · Testvorgang</span><span id="step-receipt">4 · Testbeleg</span></div><p>Simulierten Einkaufswagen auswerten:</p><div id="actions"><button data-s="normal">Normal</button><button data-s="weight">Gewichtsabweichung</button><button data-s="confidence">Unsichere Erkennung</button><button data-s="unknown">Unbekannter Artikel</button></div><div id="result" aria-live="polite">Noch kein Test.</div><div id="checkout-total" class="checkout-total" hidden></div><p id="checkout-notice" role="status">Bitte einen synthetischen Test starten.</p><div><button id="open-transaction" disabled>Testvorgang anlegen</button><button id="load-receipt" disabled>Testbeleg laden</button><button id="cancel-transaction" disabled>Testvorgang stornieren</button><button id="print-receipt" disabled>Testbeleg drucken</button></div><pre id="pilot-receipt" class="receipt" aria-live="polite" hidden></pre><p>Für die Transaktionsfunktionen wird der lokale Operator-Token im Mitarbeiterbereich benötigt. Kein echter Bezahlvorgang.</p></section><div class="cols" style="margin-top:16px"><section id="executive"><h2>Retail Executive Pilot</h2><p>Gemessene Verarbeitungslatenz und Prüfergebnisse. Keine realen Umsätze oder ROI.</p><button id="refresh">Aktualisieren</button><pre id="stats" aria-live="polite"></pre></section></div><div class="cols" style="margin-top:16px"><section id="economics"><h2>Wirtschaftlichkeitsrechner</h2><p>Beispielrechnung mit frei änderbaren Annahmen. Kein gemessener ROI.</p><form id="roi-form"><div class="fields">
+</style></head><body><main><header><div><div class="eyebrow">Retail technology · local pilot</div><h1>CartPulse AI</h1></div><div id="health-status" role="status">Verbindung wird geprüft</div></header><p class="notice">LOKALER PILOT · synthetische Testdaten · keine Zahlungen oder physische Freigaben</p><nav aria-label="Bereiche"><a href="#checkout">Checkout</a><a href="#operator">Mitarbeiter</a><a href="#executive">Kennzahlen</a><a href="#economics">Wirtschaftlichkeit</a><a href="#intelligence">Bestandsplanung</a><a href="#swarm">Entwicklung</a></nav><section id="checkout"><h2>Shopper Checkout</h2><div class="stepbar" aria-label="Pilotfortschritt"><span id="step-scan" data-active="true">1 · Erfassen</span><span id="step-cart">2 · Prüfen</span><span id="step-transaction">3 · Testvorgang</span><span id="step-receipt">4 · Testbeleg</span></div><p>Simulierten Einkaufswagen auswerten:</p><div id="actions"><button data-s="normal">Normal</button><button data-s="weight">Gewichtsabweichung</button><button data-s="confidence">Unsichere Erkennung</button><button data-s="unknown">Unbekannter Artikel</button></div><div id="result" aria-live="polite">Noch kein Test.</div><div id="checkout-total" class="checkout-total" hidden></div><p id="checkout-notice" role="status">Bitte einen synthetischen Test starten.</p><div><button id="open-transaction" disabled>Testvorgang anlegen</button><button id="load-receipt" disabled>Testbeleg laden</button><button id="cancel-transaction" disabled>Testvorgang stornieren</button><button id="print-receipt" disabled>Testbeleg drucken</button></div><pre id="pilot-receipt" class="receipt" aria-live="polite" hidden></pre><p>Für die Transaktionsfunktionen wird der lokale Operator-Token im Mitarbeiterbereich benötigt. Kein echter Bezahlvorgang.</p></section><div class="cols" style="margin-top:16px"><section id="executive"><h2>Retail Executive Pilot</h2><p>Gemessene Verarbeitungslatenz und Prüfergebnisse. Keine realen Umsätze oder ROI.</p><button id="refresh">Aktualisieren</button><pre id="stats" aria-live="polite"></pre></section></div><div class="cols" style="margin-top:16px"><section id="economics"><h2>Wirtschaftlichkeitsrechner</h2><p>Beispielrechnung mit frei änderbaren Annahmen. Kein gemessener ROI.</p><form id="roi-form"><div class="fields">
 <label>Warenkörbe pro Tag<input name="carts_per_day" type="number" min="0" max="100000" value="300" required></label>
 <label>Betriebstage pro Monat<input name="operating_days_per_month" type="number" min="0" max="31" value="26" required></label>
 <label>Personalzeit bisher (s/Korb)<input name="baseline_staff_seconds_per_cart" type="number" min="0" max="3600" value="60" required></label>
@@ -38,7 +38,19 @@ button{min-height:44px;font-weight:600}a:focus-visible,input:focus-visible,selec
 <label>Gebindegröße<input name="pack_size" type="number" min="1" max="10000" value="12" required></label></div>
 <label>Tagesmengen, älteste zuerst (14–180 lückenlose Kalendertage, durch Komma getrennt)<textarea name="history" required maxlength="1600" rows="3" placeholder="10,10,10,10,10,10,10,10,10,10,10,10,10,10"></textarea></label>
 <button type="submit">Nachbestellung berechnen und Planung speichern</button></form><pre id="plan-result" aria-live="polite"></pre>
-<button id="plan-history">Letzte Planungen laden</button><pre id="plan-history-result" aria-live="polite"></pre></section></main><script>
+<button id="plan-history">Letzte Planungen laden</button><pre id="plan-history-result" aria-live="polite"></pre></section><section id="swarm" style="margin-top:16px">
+<h2>Autonomous Swarm · Entwicklungszentrale</h2>
+<p>10 Spezialrollen · maximal 100 Sprints · lokale KI. Ein Vorschlag ist noch kein getesteter oder gemergter Sprint.</p>
+<label>Separater Entwicklungstoken<input id="swarm-token" type="password" autocomplete="off"></label>
+<label>Entwicklungsauftrag<textarea id="swarm-goal" rows="4" maxlength="4000">CartPulse sicher zum funktionsfähigen Einzelhandelspilot weiterentwickeln.</textarea></label>
+<label>Sprintlimit<input id="swarm-limit" type="number" min="1" max="100" value="100"></label>
+<label><input id="swarm-repair" type="checkbox" checked> Fehlerreparatur anfordern</label>
+<label><input id="swarm-merge" type="checkbox" checked> Auto-Merge bei grünen Prüfungen anfordern</label>
+<label><input id="swarm-release" type="checkbox" checked> Pilot-APK anfordern</label>
+<p class="notice">Ein separater lokaler Worker erzeugt und prüft Änderungen. Optionaler Auto-Merge gilt nur für Dokumentation; ausführbarer Code bleibt in der Review-Warteschlange. Die APK ist ein CI-Debug-Artefakt, kein neues Produktrelease.</p>
+<div><button id="swarm-start">Start</button><button id="swarm-pause">Pause</button><button id="swarm-resume">Fortsetzen</button><button id="swarm-stop">Stopp</button><button id="swarm-refresh">Aktualisieren</button></div>
+<pre id="swarm-status" role="status">Nicht verbunden</pre><div id="swarm-roles"></div><pre id="swarm-history"></pre>
+</section></main><script>
 const result=document.getElementById('result'),stats=document.getElementById('stats');
 const money=n=>(n/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 async function request(path,method='GET'){const r=await fetch(path,{method});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
@@ -113,4 +125,31 @@ planForm.onsubmit=async e=>{
  }catch(e){out.textContent=e.message}finally{button.disabled=false}
 };
 byId('plan-history').onclick=async()=>{try{const d=await jsonRequest('/api/intelligence/plans','GET',undefined,operatorHeaders());byId('plan-history-result').textContent=d.plans.map(p=>p.sku_id+' · '+p.as_of+' · '+p.source+' · Empfehlung '+p.recommended_order_units+' Stück').join('\n')||'Keine Planungen'}catch(e){byId('plan-history-result').textContent=e.message}};
+
+let swarmId=null,swarmBusy=false;
+const swarmButtons=['start','pause','resume','stop','refresh'].map(x=>document.getElementById('swarm-'+x));
+async function swarmRequest(path,method='GET',body){
+ const headers={'X-Swarm-Token':document.getElementById('swarm-token').value};
+ if(body!==undefined)headers['Content-Type']='application/json';
+ const response=await fetch('/api/swarm'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
+ const data=await response.json();if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'Entwicklungsanfrage abgelehnt');return data;
+}
+function showSwarm(data){
+ swarmId=data?data.id:null;
+ const status=document.getElementById('swarm-status'),roles=document.getElementById('swarm-roles'),history=document.getElementById('swarm-history');
+ roles.replaceChildren();history.textContent='';
+ if(!data){status.textContent='Kein Entwicklungsauftrag';return;}
+ status.textContent=data.state+' | Vorschläge: '+data.proposals_ready+'/'+data.sprints.length+' | verifiziert: '+data.verified_sprints+' | Auto-Merge: '+(data.auto_merge_available?'Dokumentation konfiguriert':'aus');
+ for(const role of data.roles){const line=document.createElement('p');const tasks=data.sprints.filter(t=>t.role===role);line.textContent=role+' · '+tasks.filter(t=>t.state==='PROPOSAL_READY'||t.state==='MERGED').length+'/'+tasks.length+' Vorschläge · '+(tasks.some(t=>t.state==='RUNNING')?'arbeitet':tasks.some(t=>t.state==='BLOCKED')?'blockiert':'wartet');roles.append(line);}
+ history.textContent=data.sprints.filter(t=>t.state!=='QUEUED').map(t=>'Sprint '+t.number+' · '+t.role+' · '+t.state+(t.message?' · '+t.message:'')).join('\n');
+}
+async function swarmAction(action){
+ if(swarmBusy)return;swarmBusy=true;swarmButtons.forEach(b=>b.disabled=true);
+ try{
+  if(action==='start'){showSwarm(await swarmRequest('/runs','POST',{goal:document.getElementById('swarm-goal').value,sprint_limit:Number(document.getElementById('swarm-limit').value),repair:document.getElementById('swarm-repair').checked,auto_merge:document.getElementById('swarm-merge').checked,pilot_release:document.getElementById('swarm-release').checked}));}
+  else if(action==='refresh')showSwarm(await swarmRequest('/runs/latest'));
+  else{if(!swarmId)throw Error('Zuerst Status aktualisieren');showSwarm(await swarmRequest('/runs/'+swarmId+'/'+action,'POST'));}
+ }catch(e){document.getElementById('swarm-status').textContent=e.message;}finally{swarmBusy=false;swarmButtons.forEach(b=>b.disabled=false);}
+}
+for(const action of ['start','pause','resume','stop','refresh'])document.getElementById('swarm-'+action).addEventListener('click',()=>swarmAction(action));
 </script></body></html>

@@ -12,6 +12,9 @@ services:
       - CARTPULSE_ENABLE_STRIPE_TEST
       - CARTPULSE_STRIPE_TEST_KEY
       - CARTPULSE_STRIPE_TEST_READER_ID
+      - CARTPULSE_SWARM_TOKEN
+      - CARTPULSE_SWARM_WORKER_TOKEN
+      - CARTPULSE_SWARM_PUBLISH_ENABLED
     volumes:
       - pilot-data:/app/pilot-data
 volumes:

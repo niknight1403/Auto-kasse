@@ -1,0 +1,52 @@
+# CartPulse Autonomous Swarm – 3.0 foundation
+
+This is a supervised development subsystem for the existing local pilot, not a claim that 100 development sprints have already executed. The Android connected pilot shows a new Entwicklung section. The backend stores run state in SQLite; no model, GitHub token or development computer is bundled into the APK.
+
+## Local installation (no external paid model or hosting enabled)
+
+On an existing trusted development computer use a dedicated clean HTTPS clone of niknight1403/Auto-kasse. Install Python dependencies in a virtual environment. Install and start Ollama locally with cloud features disabled (OLLAMA_NO_CLOUD=1 on the Ollama service), and manually install a local coding model that fits the machine. Prepare a local Docker engine, preferably rootless, and build the trusted test image once from the reviewed checkout. This downloads public dependencies; no paid services are required or configured. Electricity, local storage, model availability and any provider billing remain outside the software's control.
+
+```sh
+pip install -r requirements.txt
+docker build -f Dockerfile.swarm-test -t cartpulse-swarm-test:local .
+mkdir -p -m 700 "$HOME/cartpulse-proposals"
+export CARTPULSE_SWARM_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export CARTPULSE_SWARM_WORKER_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export CARTPULSE_OPERATOR_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+PYTHONPATH=src uvicorn cartpulse.api:app --host 127.0.0.1 --port 8000
+```
+
+Keep these independent tokens private; do not commit them or enter the worker token in the phone. Start the worker in a separate terminal with the same worker token and reviewed checkout. Use the actual installed local model tag from Ollama, for example qwen2.5-coder:7b if installed and suitable. No model is downloaded by the worker.
+
+```sh
+PYTHONPATH=src python -m cartpulse.swarm_worker "$PWD" "$HOME/cartpulse-proposals" --model YOUR_LOCAL_MODEL_TAG
+```
+
+Connect the debug Android app over trusted USB with adb reverse tcp:8000 tcp:8000, choose Backend-Pilot öffnen, then Entwicklung. Enter the development token, goal and sprint limit (default 100). Click Start. The app creates ten role profiles and distributes the 100 sequential sprint slots round-robin. One trusted worker holds one renewable lease at a time; the ten roles are not ten concurrent independent model processes. Use Aktualisieren for real state. Pause/Stop revoke the active lease; the next checkpoint refuses further work or publication. An already-running model request or container is bounded by its timeout, and an external GitHub request already accepted cannot be undone. A worker interruption or failed candidate pauses the run, with at most three claims per sprint and at most two generation/test attempts per claim when repair is enabled. No automatic restart after a revoked lease. Stop and independently reconcile an uncertain publication before starting another run.
+
+## Actual execution and evidence
+
+The worker reads tracked Git blobs from a fixed approved repository and commit. Source context and writable candidate path are role-scoped. The local model returns exactly one complete file replacement and a summary; no agent-controlled shell commands, workflow changes, token access, Git config edits or arbitrary URLs. The worker produces a content-addressed private JSON diff. It materializes a candidate source archive in a fresh directory, rejects symlinks and traversal, and runs the fixed Python regression suite in two separate non-root, read-only, resource-limited containers without network or host credentials. This is defense in depth, not a security certification. Never run this on a sensitive host with a privileged or remote Docker daemon. Android builds, browser checks, retail hardware and independent code review are not implied by those two Python runs.
+
+PROPOSAL_READY means two local regression runs completed successfully and a private diff exists. It is not a verified integrated sprint. BLOCKED/PAUSED means there is no success to count. MERGED is reserved for a confirmed GitHub merge with four exact-head CI run IDs and passing local checks. A run containing any private proposals ends REVIEW_REQUIRED, not completed. The worker currently creates single-file proposals; unmerged proposals may overlap or be based on the same revision. Review and integrate separately before treating those sprints as done. No autonomous execution of arbitrary agent commands.
+
+## Optional scoped GitHub publication
+
+The user's requested auto-merge flag is recorded, but only low-risk Markdown documentation changes can currently be auto-published. Payment and Security roles are excluded even for docs. Executable code, Android sources, tests, workflows, credentials and fiscal/payment changes remain private proposals requiring independent review. This is an intentional first-stage safety boundary.
+
+For documentation auto-merge only, explicitly enable CARTPULSE_SWARM_PUBLISH_ENABLED=1 in both the API and worker environment, and give the trusted worker a repository-scoped GitHub credential with contents/pull-request write and actions read access. Set CARTPULSE_SWARM_GITHUB_TOKEN only in the worker environment, never the API, APK, model context or test container. Start the worker with --publish-documentation. The worker fetches exact current main without modifying the checkout, creates immutable objects and a new swarm feature branch, opens a PR, waits for successful Python and Android push and PR workflows on its exact head, checks the single permitted Markdown file and unchanged base/head, optionally verifies the debug APK artifact, then requests merge using the expected head SHA. No force pushes, direct main writes, branch protection changes, paid runner changes, or new release tags. Configure strict required checks on main independently; the API does not provide an atomic base-SHA merge guard. External requests may be accepted just before a stop; recorded publication intent requires reconciliation, not blind retry. Never enable the publisher on an untrusted worker.
+
+The pilot APK option verifies the existing Android CI debug artifact for an eligible PR; it does not create a new 3.0 release for every sprint. The published 2.1 release remains unchanged until a separately reviewed release update. Real model inference and actual GitHub publication require the user's configured local runtime and scoped credential; CI exercises the HTTP contracts with fixtures, and executes real isolated Python candidate tests and mobile browser controls.
+
+## Inspected portfolio sources
+
+The following sources were inspected on the user's GitHub main branches. CartPulse uses newly written Python adaptations of selected design principles, not copied whole projects or a claim that their services are deployed.
+
+- Agentforge2, README.md and server/completion-state.mjs (blob 87c52b69d18f2a81b6a1ed1351ec9771b1fe2e21): never equate unfinished work with completed status; explicit pause and PR-only integration.
+- Free-Route-hunter, README.md and route_hunter_runner.py (blob 32a51c31f9f45f02d5c37e53760bda7d0da32cc5): bounded retries and fail-closed routing principles. No external provider routes imported because zero external inference cost cannot be guaranteed.
+- VillaComputer, README.md and worker/worker.py (blob adabef731c158c476d778b534af7765943c9613d): isolated worker, bounded workspace and private credentials. Separate enrollment implementation not imported.
+- OpenHands-Devbox, README.md and scripts/free_route_hunter.py (blob b564ee2debbd383a43f1293f06960a841fb5becf): real phased work, approved target repo, PR-only publication and explicit route failure. No paid remote OpenHands runtime imported.
+- Nexusforge README.md: local Ollama-first policy and explicit remote opt-in; no Go server duplication.
+- villaforge-werkzeug-schmiede README.md: fixed project-owned gates, no execution of arbitrary declared scripts; no dependency on Node introduced.
+
+Remaining: independent code-review/auto-merge policy for executable changes, coherent task DAG and workspace integration, actual local model and worker run, device acceptance, live terminal integration, native Android development screens, 3.0 release gates. Do not equate this foundation or software CI with completed retail production readiness.

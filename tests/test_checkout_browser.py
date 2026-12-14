@@ -7,11 +7,12 @@ import pytest
 from playwright.sync_api import sync_playwright, expect
 
 TOKEN="browser-test-only-"+"x"*32
+SWARM_TOKEN="development-browser-"+"s"*32
 BASE="http://127.0.0.1:8000"
 
 @pytest.fixture
 def live_server(tmp_path):
-    env={**os.environ,"CARTPULSE_DB":str(tmp_path/"browser.sqlite3"),"CARTPULSE_OPERATOR_TOKEN":TOKEN,"CARTPULSE_ENABLE_STRIPE_TEST":"0"}
+    env={**os.environ,"CARTPULSE_DB":str(tmp_path/"browser.sqlite3"),"CARTPULSE_OPERATOR_TOKEN":TOKEN,"CARTPULSE_ENABLE_STRIPE_TEST":"0","CARTPULSE_SWARM_TOKEN":SWARM_TOKEN}
     env.pop("CARTPULSE_CATALOG_FILE",None)
     proc=subprocess.Popen([sys.executable,"-m","uvicorn","cartpulse.api:app","--host","127.0.0.1","--port","8000"],env=env)
     try:
@@ -77,6 +78,33 @@ def test_checkout_flow(live_server,viewport):
         expect(page.locator("#plan-result")).to_contain_text("Keine Bestellung ausgelöst")
         page.locator("#plan-history").click()
         expect(page.locator("#plan-history-result")).to_contain_text("SKU-MILK-01")
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert not errors,errors
+        browser.close()
+
+
+def test_mobile_swarm_controls(live_server):
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch()
+        page=browser.new_page(viewport={"width":390,"height":844})
+        errors=[]
+        page.on("pageerror",lambda e: errors.append(str(e)))
+        page.goto(live_server)
+        page.locator("#swarm-token").fill(SWARM_TOKEN)
+        page.locator("#swarm-start").click()
+        expect(page.locator("#swarm-status")).to_contain_text("RUNNING")
+        expect(page.locator("#swarm-status")).to_contain_text("0/100")
+        expect(page.locator("#swarm-roles p")).to_have_count(10)
+        page.locator("#swarm-pause").click()
+        expect(page.locator("#swarm-status")).to_contain_text("PAUSED")
+        page.locator("#swarm-resume").click()
+        expect(page.locator("#swarm-status")).to_contain_text("RUNNING")
+        page.locator("#swarm-stop").click()
+        expect(page.locator("#swarm-status")).to_contain_text("STOPPED")
+        page.reload()
+        page.locator("#swarm-token").fill(SWARM_TOKEN)
+        page.locator("#swarm-refresh").click()
+        expect(page.locator("#swarm-status")).to_contain_text("STOPPED")
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert not errors,errors
         browser.close()

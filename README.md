@@ -34,6 +34,10 @@ Install the additional CPU-only dependencies with `pip install -r requirements-c
 - [Cross-camera association](docs/CROSS_CAMERA_ASSOCIATION.md), [dataset and evaluation](docs/DATASET_EVALUATION.md)
 - [Stationary sensor fusion](docs/LIVE_SENSOR_FUSION.md), [hardware preflight](docs/HARDWARE_DIAGNOSTICS.md), [non-fiscal audit](docs/FISCAL_AUDIT.md)
 
+### Autonomous Swarm development (3.0 foundation, optional local worker)
+
+The connected Android/WebView dashboard now has a development tab with ten role profiles, a persistent 100-sprint queue and start/pause/resume/stop. A separately launched local Ollama worker generates bounded candidate changes, tests them twice in an isolated prebuilt container and optionally merges documentation only after exact-head GitHub checks. Executable changes require independent review. This is not a fully autonomous 100-sprint completion or a new release. See [Swarm operation](docs/SWARM_DEVELOPMENT.md).
+
 ### Verification and releases
 
 GitHub Actions verifies Python regressions, Chromium browser flows, Android build/lint and Android emulator integration. The automated (also manually dispatchable) Pilot prerelease workflow verifies successful checks on the exact main commit, packages tested artifacts, verifies APK signature and checksums, and runs an actual Docker smoke test. Only a local pilot prerelease is supported. See the release checklist for remaining production blockers; a candidate version or successful software CI is not production certification.
