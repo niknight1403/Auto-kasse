@@ -1,0 +1,29 @@
+name: Android verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Domain tests
+        run: |
+          mkdir -p out
+          javac --release 17 -d out app/src/main/java/com/cartpulse/gate/Checkout.java tests/CheckoutTest.java
+          java -cp out com.cartpulse.gate.CheckoutTest
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: gradle --no-daemon :app:lintDebug :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Auto-kasse-1.1.0-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
