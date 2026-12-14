@@ -98,3 +98,55 @@ def test_operator_review(tmp_path,monkeypatch):
     assert c.get("/api/operator/queue",headers=headers).json()["queue"]==[]
     assert c.post("/api/operator/review/"+ready["pass_id"],json=payload,headers=headers).status_code==409
     assert c.post("/api/operator/review/missing",json=payload,headers=headers).status_code==404
+
+def capture_sample():
+    from cartpulse.models import SensorWindow
+    g=sample()
+    g.sensor_window=SensorWindow(started_ms=900,ended_ms=1100,scale_timestamp_ms=1050,expected_camera_ids=["A","B"],observed_camera_ids=["A","B"])
+    return g
+
+def test_capture_integrity():
+    e=CartPulseGateEngine()
+    normal=e.process_gate_pass(capture_sample())
+    assert normal["status"]=="INSTANT_APPROVED"
+    assert normal["sensor_metadata_present"] and normal["sensor_metadata_consistent"]
+    legacy=e.process_gate_pass(sample())
+    assert not legacy["sensor_metadata_present"]
+    assert not legacy["sensor_metadata_consistent"]
+    cases=[]
+    g=capture_sample()
+    g.sensor_window.expected_camera_ids.append("C")
+    cases.append((g,"CAMERA_MISSING"))
+    g=capture_sample()
+    g.sensor_window.started_ms=0
+    g.sensor_window.ended_ms=2000
+    g.sensor_window.scale_timestamp_ms=1000
+    cases.append((g,"STALE_SCALE"))
+    g=capture_sample()
+    g.detections[0].timestamp_ms=800
+    cases.append((g,"DETECTION_OUTSIDE_WINDOW"))
+    g=capture_sample()
+    g.sensor_window.expected_camera_ids=["A","B","B"]
+    cases.append((g,"DUPLICATE_CAMERA_ID"))
+    g=capture_sample()
+    g.detections[1].sku_id="SKU-BREAD-01"
+    cases.append((g,"CROSS_CAMERA_SKU_CONFLICT"))
+    g=capture_sample()
+    g.detections[0].timestamp_ms=990
+    cases.append((g,"FRAME_TIMESTAMP_CONFLICT"))
+    for g,code in cases:
+        r=e.process_gate_pass(g)
+        assert code in {a["code"] for a in r["alerts"]}
+        assert r["status"]=="OPERATOR_ASSIST"
+        assert not r["sensor_metadata_consistent"]
+        assert not r["gate_open"] and not r["payment_authorized"]
+
+def test_complete_rfid_empty_is_not_ignored():
+    e=CartPulseGateEngine()
+    g=capture_sample()
+    g.sensor_window.rfid_complete=True
+    r=e.process_gate_pass(g)
+    assert r["status"]=="OPERATOR_ASSIST"
+    assert "RFID_MISMATCH" in {a["code"] for a in r["alerts"]}
+    g.rfid_epc_skus=["SKU-MILK-01","SKU-BREAD-01"]
+    assert e.process_gate_pass(g)["status"]=="INSTANT_APPROVED"
