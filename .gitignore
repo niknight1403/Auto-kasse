@@ -16,3 +16,6 @@ pilot-data/
 private-captures/
 private-backups/
 camera-config.json
+
+private-dataset/
+private-rig.json
