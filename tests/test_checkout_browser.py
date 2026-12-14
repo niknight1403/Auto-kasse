@@ -95,6 +95,7 @@ def test_mobile_swarm_controls(live_server):
         expect(page.locator("#swarm-status")).to_contain_text("RUNNING")
         expect(page.locator("#swarm-status")).to_contain_text("0/100")
         expect(page.locator("#swarm-roles p")).to_have_count(10)
+        expect(page.locator("#swarm-memory")).to_contain_text("Noch keine Nachweise")
         page.locator("#swarm-pause").click()
         expect(page.locator("#swarm-status")).to_contain_text("PAUSED")
         page.locator("#swarm-resume").click()
