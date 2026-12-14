@@ -25,7 +25,7 @@ jobs:
       - run: gradle --no-daemon :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: Auto-kasse-2.0.0-pilot.1-debug
+          name: Auto-kasse-2.1.0-pilot.1-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
   emulator:

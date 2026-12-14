@@ -1,8 +1,8 @@
-# CartPulse AI 2.0.0 – Local Pilot 1
+# CartPulse AI 2.1.0 – Retail Hardware Pilot 1
 
 **PRE-RELEASE / supervised local evaluation only. Not a production POS. No real sales, fiscal receipts or gate actuation.**
 
-This release candidate consolidates the independently reconstructed Android app and Python backend, sensor-integrity checks, read-only serial scale adapter, merchant catalog import, transaction journal, opt-in Stripe test PaymentIntent preparation, non-fiscal test documents, responsive dashboard, local Android WebView pilot, inventory forecasts, store-scoped ERP snapshots, commercial enrollment registry and SQLite backup/recovery. The vision baseline is not a full-cart object detector. Synthetic and unverified input must never be treated as real sales.
+This release candidate consolidates the independently reconstructed Android app and Python backend, sensor-integrity checks, read-only serial scale adapter, merchant catalog import, transaction journal, opt-in Stripe test PaymentIntent preparation, non-fiscal test documents, responsive dashboard, local Android WebView pilot, inventory forecasts, store-scoped ERP snapshots, commercial enrollment registry and SQLite backup/recovery. The 2.1 increment adds local multi-camera crop acquisition, pose calibration and triangulation, trainable CPU-based HOG/color localization, cross-camera candidate association, session-disjoint dataset evaluation, stationary cart camera/scale reconciliation, read-only hardware preflight, Stripe test reader status and provider-confirmed test cancellation, and a non-fiscal audit export. These are pilot software components, not a validated full-cart retail detector. Synthetic and unverified input must never be treated as real sales.
 
 ## Installation
 
@@ -19,15 +19,19 @@ Open http://127.0.0.1:8000. Alternatively use the included Docker Compose config
 3. Select a synthetic cart, inspect the result, enter the local operator token, create an unpaid pilot transaction and retrieve its test document. Test flagged carts in the operator queue. Never use these documents for accounting.
 4. Consult MERCHANT_CATALOG.md, HARDWARE_SCALE.md, RETAIL_INTELLIGENCE.md, ENTERPRISE.md, COMMERCIAL.md and RECOVERY.md for optional local workflows.
 
+## New 2.1 hardware evaluation
+
+The source and backend archives include requirements-camera.txt. Install it separately on the local pilot computer to use the hardware CLIs; the default Docker API remains lightweight and does not access cameras or serial devices. Read CAMERA_CAPTURE.md, CAMERA_GEOMETRY.md, LOCAL_DETECTOR.md, CROSS_CAMERA_ASSOCIATION.md, DATASET_EVALUATION.md, LIVE_SENSOR_FUSION.md and HARDWARE_DIAGNOSTICS.md. Use actual measured intrinsics, poses, reference loads and independently labeled product data. Capture only authorized controlled areas without people. The stationary fusion output always requires operator review; it cannot create a payable transaction. Hardware CLI output is not integrated into the Android UI. STRIPE_TEST.md documents optional reader diagnostics and test cancellation; FISCAL_AUDIT.md documents the protected non-fiscal export. No merchant hardware, provider credentials or real retail training set is included.
+
 ## Publication gate
 
 The Pilot prerelease workflow runs automatically after successful trusted main push verification workflows, or may be manually dispatched on main. It skips publication while either exact-commit check is missing, when main has advanced, or when the release tag already exists. It requires successful Android (build and emulator) and Python (API and desktop/mobile Chromium) push workflows for that exact commit. It packages the verified debug APK, verifies its signing certificate, archives the tracked sources and backend/web files, calculates asset checksums, and smoke-tests a freshly built Docker image before publishing an explicitly marked prerelease. It refuses to overwrite an existing tag. CI and workflow results must be inspected; this document alone is not evidence that the gate passed.
 
 ## Production blockers
 
-- Real multi-camera product recognition and accuracy benchmarks on representative store data, physical scale calibration and safety acceptance.
+- Representative retail training/holdout data and measured full-cart accuracy, physical camera/scale calibration, synchronized exposures and independent safety acceptance.
 - Authenticated merchant/device identities, full tenant isolation, systemwide entitlement enforcement, secure remote transport and independent security review.
-- Authorized provider terminal registration, real payment/refund/reconciliation flow and payment acceptance.
+- Authorized test reader and test-key verification, card collection, actual payment/refund/reconciliation flow and payment acceptance.
 - Certified TSE integration, applicable fiscal exports and legally reviewed receipt and tax behavior.
 - Real ERP mappings, actual retailer pilot and independently measured operational benefit.
 - Production signing, device acceptance and release governance.
