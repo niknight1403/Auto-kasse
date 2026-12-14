@@ -1,4 +1,5 @@
 import httpx
+import json
 import pytest
 from cartpulse.swarm_publish import Publisher,REPO,safe_document
 
@@ -34,7 +35,7 @@ def provider(*,ci="success",head=HEAD):
         elif path=="/pulls/22/files":value=[{"filename":"README.md","status":"modified"}]
         elif path=="/actions/runs/42/artifacts":value={"artifacts":[{"id":99,"name":"Auto-kasse-2.1.0-pilot.1-debug","expired":False}]}
         elif path=="/pulls/22/merge":
-            assert b'"sha":"'+HEAD.encode()+b'"' in req.content
+            assert json.loads(req.content)["sha"]==HEAD
             value={"merged":True,"sha":MERGE}
         else: return httpx.Response(404)
         return httpx.Response(200,json=value)
