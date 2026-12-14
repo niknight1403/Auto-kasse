@@ -1,6 +1,6 @@
 # CartPulse AI / Auto-kasse
 
-## 2.1.0-pilot.1 – retail hardware pilot release candidate
+## 3.0.0-pilot.1 – autonomous swarm pilot release candidate
 
 Independent reconstruction of the supplied CartPulse Gate APK plus a local Python backend. This is not the recovered original source, not a production POS, and not authorized to charge customers or operate physical barriers.
 
@@ -34,9 +34,9 @@ Install the additional CPU-only dependencies with `pip install -r requirements-c
 - [Cross-camera association](docs/CROSS_CAMERA_ASSOCIATION.md), [dataset and evaluation](docs/DATASET_EVALUATION.md)
 - [Stationary sensor fusion](docs/LIVE_SENSOR_FUSION.md), [hardware preflight](docs/HARDWARE_DIAGNOSTICS.md), [non-fiscal audit](docs/FISCAL_AUDIT.md)
 
-### Autonomous Swarm development (3.0 foundation, optional local worker)
+### Autonomous Swarm development (optional local worker)
 
-The connected Android/WebView dashboard now has a development tab with ten role profiles, a persistent 100-sprint queue and start/pause/resume/stop. A separately launched local Ollama worker generates bounded candidate changes, tests them twice in an isolated prebuilt container and optionally merges documentation and explicitly enabled algebraically equivalent ROI arithmetic refactors after independent review and exact-head GitHub checks. All other executable changes require independent review. This is not a fully autonomous 100-sprint completion or a new release. See [Swarm operation](docs/SWARM_DEVELOPMENT.md).
+The connected Android/WebView dashboard now has a development tab with ten role profiles, a persistent 100-sprint queue and start/pause/resume/stop. A separately launched local Ollama worker generates bounded candidate changes, tests them twice in an isolated prebuilt container and optionally merges documentation and explicitly enabled algebraically equivalent ROI arithmetic refactors after independent review and exact-head GitHub checks. All other executable changes require independent review. Project memory records previous evidence, bounded multi-file proposals are tested together, and runtime status shows recent worker preflight reports. This pilot does not include an active model runtime, unrestricted code auto-merge or 100 completed development sprints. See [Swarm operation](docs/SWARM_DEVELOPMENT.md).
 
 ### Verification and releases
 
