@@ -70,3 +70,31 @@ def test_roi_scenario():
     assert d["payback_months"] is None
     p["realizable_savings_bps"]=10001
     assert c.post("/api/roi/scenario",json=p).status_code==422
+
+def test_operator_review(tmp_path,monkeypatch):
+    monkeypatch.setenv("CARTPULSE_DB",str(tmp_path/"pilot.sqlite3"))
+    monkeypatch.delenv("CARTPULSE_OPERATOR_TOKEN",raising=False)
+    c=TestClient(app,base_url="http://localhost:8000")
+    assert c.get("/api/operator/queue").status_code==503
+    token="test-only-token-"+"x"*32
+    monkeypatch.setenv("CARTPULSE_OPERATOR_TOKEN",token)
+    headers={"X-Operator-Token":token}
+    assert c.get("/api/operator/queue").status_code==401
+    assert c.get("/api/operator/queue",headers={"X-Operator-Token":"wrong"}).status_code==401
+    ready=c.post("/api/simulate/normal").json()
+    flagged=c.post("/api/simulate/weight").json()
+    queue=c.get("/api/operator/queue",headers=headers).json()["queue"]
+    assert [row["pass_id"] for row in queue]==[flagged["pass_id"]]
+    payload={"decision":"REVIEWED","note":"Pilot item check completed"}
+    url="/api/operator/review/"+flagged["pass_id"]
+    assert c.post(url,json=payload).status_code==401
+    assert c.post(url,json={"decision":"REVIEWED","note":" "},headers=headers).status_code==422
+    r=c.post(url,json=payload,headers=headers)
+    assert r.status_code==200
+    assert r.json()["gate_open"] is False
+    assert r.json()["payment_authorized"] is False
+    assert c.post(url,json=payload,headers=headers).json()==r.json()
+    assert c.post(url,json={"decision":"REJECTED","note":"Changed"},headers=headers).status_code==409
+    assert c.get("/api/operator/queue",headers=headers).json()["queue"]==[]
+    assert c.post("/api/operator/review/"+ready["pass_id"],json=payload,headers=headers).status_code==409
+    assert c.post("/api/operator/review/missing",json=payload,headers=headers).status_code==404

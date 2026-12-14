@@ -11,6 +11,7 @@ from .engine import CartPulseGateEngine
 from .models import GatePassInput
 from .simulator import sample
 from .economics import RoiScenario, calculate_roi
+from .operator import build_router
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 app=FastAPI(title="CartPulse Gate – local pilot",version="1.2.0")
@@ -20,8 +21,11 @@ def connection():
     path=Path(os.getenv("CARTPULSE_DB","pilot-data/pilot.sqlite3"))
     path.parent.mkdir(parents=True,exist_ok=True)
     conn=sqlite3.connect(path,timeout=10)
+    conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("CREATE TABLE IF NOT EXISTS passes (pass_id TEXT PRIMARY KEY, source TEXT NOT NULL, digest TEXT NOT NULL, status TEXT NOT NULL, latency REAL NOT NULL, total INTEGER NOT NULL, result TEXT NOT NULL)")
     return conn
+
+app.include_router(build_router(connection))
 
 @app.middleware("http")
 async def local_only(request:Request,call_next):
