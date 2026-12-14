@@ -67,7 +67,9 @@ def detail(c,rid):
     return dict(id=row[0],goal=row[1],settings=json.loads(row[2]),state=row[3],created_at=row[4],roles=list(ROLES),
         sprints=tasks,proposals_ready=sum(t["state"]=="PROPOSAL_READY" for t in tasks),
         verified_sprints=sum(t["state"]=="MERGED" for t in tasks),
-        auto_merge_available=bool(os.getenv("CARTPULSE_SWARM_PUBLISH_ENABLED")=="1"),pilot_release_available=False,mode="local_worker_with_documentation_publication")
+        auto_merge_available=bool(os.getenv("CARTPULSE_SWARM_PUBLISH_ENABLED")=="1"),
+        safe_code_publish_configured=os.getenv("CARTPULSE_SWARM_PUBLISH_ENABLED")=="1" and os.getenv("CARTPULSE_SWARM_CODE_PUBLISH_ENABLED")=="1",
+        pilot_release_available=False,mode="local_worker_with_scoped_reviewed_publication")
 
 def expire(c):
     # Interrupted workers must not silently resume or report success after losing a lease.
@@ -181,6 +183,12 @@ def build_swarm_router(connection):
         if body.outcome=="MERGED":
             p=body.evidence.get("publication") or {}
             checks=p.get("checks") or {}
+            if p.get("publication_scope") not in ("documentation","reviewed_roi_refactor"):
+                raise HTTPException(422,"Publication scope required")
+            if p.get("publication_scope")=="reviewed_roi_refactor":
+                proof=body.evidence.get("code_review") or {}
+                if proof.get("policy")!="roi-integer-refactor-v1" or proof.get("symbolic_equivalence") is not True or proof.get("path")!="src/cartpulse/economics.py" or body.evidence.get("path")!=proof.get("path"):
+                    raise HTTPException(422,"Independent code review evidence required")
             if p.get("merged") is not True or not re.fullmatch(r"[a-f0-9]{40}",str(p.get("merge_sha",""))) or set(checks)!={"android.yml:push","android.yml:pull_request","pilot.yml:push","pilot.yml:pull_request"} or any(type(v) is not int or v<1 for v in checks.values()) or not body.evidence.get("local_checks",{}).get("passed"):
                 raise HTTPException(422,"Complete local and GitHub merge evidence required")
         with closing(connection()) as c,c:
