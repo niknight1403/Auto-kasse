@@ -3,6 +3,7 @@ import math
 import os
 import time
 from .catalog import CatalogService
+from .sensor_integrity import integrity_alerts
 from .models import CheckoutStatus, CartType, GatePassInput, PromotionType
 
 STANDARD_CART_TARES_KG = {CartType.STANDARD_METAL_WIRE:21.5, CartType.COMPACT_PLASTIC:12.8, CartType.FAMILY_DEEP_WIRE:26.4}
@@ -29,6 +30,8 @@ class CartPulseGateEngine:
         def alert(code,zone=None):
             if {"code":code,"zone":zone} not in alerts:
                 alerts.append({"code":code,"zone":zone})
+        integrity=integrity_alerts(g)
+        for code in integrity: alert(code)
         clusters=[]
         privacy=mesh=0
         for d in sorted(g.detections,key=lambda x:(x.timestamp_ms,x.camera_id,x.frame_idx,x.sku_id,x.position_3d)):
@@ -53,7 +56,7 @@ class CartPulseGateEngine:
             else:
                 c.append(d)
         counts=Counter(c[0].sku_id for c in clusters)
-        if g.rfid_epc_skus and Counter(g.rfid_epc_skus)!=counts:
+        if (g.rfid_epc_skus or (g.sensor_window is not None and g.sensor_window.rfid_complete)) and Counter(g.rfid_epc_skus)!=counts:
             alert("RFID_MISMATCH")
         for c in clusters:
             if min(d.confidence for d in c)<self.confidence: alert("LOW_VISION_CONFIDENCE",classify_cart_zone(c[0].position_3d))
@@ -92,7 +95,8 @@ class CartPulseGateEngine:
         latency=(time.perf_counter()-start)*1000
         if latency>self.max_latency: alert("LATENCY_LIMIT")
         critical={"INVALID_TARE","UNSTABLE_SCALE_READING","UNKNOWN_SKU","RFID_MISMATCH","EMPTY_CART","AMBIGUOUS_FUSION","SAME_FRAME_COLLISION","LATENCY_LIMIT"}
-        if not alerts: status=CheckoutStatus.INSTANT_APPROVED
+        if integrity: status=CheckoutStatus.OPERATOR_ASSIST
+        elif not alerts: status=CheckoutStatus.INSTANT_APPROVED
         elif len(alerts)<=2 and not any(a["code"] in critical for a in alerts): status=CheckoutStatus.TARGETED_ITEM_CHECK
         else: status=CheckoutStatus.OPERATOR_ASSIST
-        return dict(pass_id=g.pass_id,gate_id=g.gate_id,status=status.value,pilot_only=True,payment_authorized=False,gate_open=False,processing_latency_ms=round(latency,3),privacy_filtered=privacy,cart_mesh_artifacts_filtered=mesh,raw_detections_count=len(g.detections),deduplicated_item_count=len(clusters),line_items=lines,merchandise_subtotal_cents=subtotal,total_discount_cents=discount,total_pfand_cents=deposit,vat_7_cents=vat7,vat_19_cents=vat19,grand_total_cents=subtotal-discount+deposit,measured_net_weight_g=measured,estimated_catalog_weight_g=weight,weight_delta_g=delta,alerts=alerts)
+        return dict(pass_id=g.pass_id,gate_id=g.gate_id,status=status.value,pilot_only=True,sensor_metadata_present=g.sensor_window is not None,sensor_metadata_consistent=g.sensor_window is not None and not integrity,payment_authorized=False,gate_open=False,processing_latency_ms=round(latency,3),privacy_filtered=privacy,cart_mesh_artifacts_filtered=mesh,raw_detections_count=len(g.detections),deduplicated_item_count=len(clusters),line_items=lines,merchandise_subtotal_cents=subtotal,total_discount_cents=discount,total_pfand_cents=deposit,vat_7_cents=vat7,vat_19_cents=vat19,grand_total_cents=subtotal-discount+deposit,measured_net_weight_g=measured,estimated_catalog_weight_g=weight,weight_delta_g=delta,alerts=alerts)
