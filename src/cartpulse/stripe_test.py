@@ -1,4 +1,4 @@
-"""Opt-in Stripe test PaymentIntents. No terminal processing, live charge or gate authority."""
+"""Opt-in Stripe test PaymentIntents and read-only reader diagnostics. No live charge or gate authority."""
 from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
@@ -121,4 +121,77 @@ def build_stripe_router(connection):
         pid,status=validate(data,tid,tx["total_cents"],row[1])
         # Return a fresh observation, without changing financial transaction state.
         return public(tid,pid,status)
+    @router.get("/{tid}/stripe-test/reader")
+    def reader(tid:str,x_operator_token:str|None=Header(default=None)):
+        authorize(x_operator_token)
+        key=test_key()
+        rid=os.getenv("CARTPULSE_STRIPE_TEST_READER_ID","")
+        if not re.fullmatch(r"tmr_[A-Za-z0-9]{1,128}",rid):
+            raise HTTPException(503,"Configured Stripe test reader required")
+        with closing(connection()) as c,c:
+            schema(c)
+            tx=get(c,tid)
+            row=c.execute("SELECT key_fingerprint,provider_id FROM stripe_test_attempts WHERE transaction_id=?",(tid,)).fetchone()
+            if tx["source"]!="synthetic" or tx["state"]!="PAYMENT_UNAVAILABLE" or not row or not row[1] or row[0]!=hashlib.sha256(key.encode()).hexdigest():
+                raise HTTPException(409,"Resolved open synthetic test intent required")
+        data=request_stripe(key,"GET","/terminal/readers/"+rid)
+        if not isinstance(data,dict) or data.get("object")!="terminal.reader" or data.get("id")!=rid or data.get("livemode") is not False:
+            raise HTTPException(502,"Stripe test reader response mismatch")
+        status=data.get("status")
+        device=data.get("device_type")
+        if status not in ("online","offline") or not isinstance(device,str) or not re.fullmatch(r"[a-z0-9_]{1,80}",device) or "action" not in data:
+            raise HTTPException(502,"Invalid reader status")
+        # No reader commands are sent. Do not expose address, serial or action payload.
+        idle=data["action"] is None
+        return {"transaction_id":tid,"reader_id":rid,"device_type":device,"reader_status":status,
+                "reader_idle":idle,"test_mode":True,"reader_status_check_passed":status=="online" and idle,
+                "payment_authorized":False,"gate_open":False,"physical_acceptance":False}
+
+    @router.post("/{tid}/stripe-test/cancel")
+    def cancel_test(tid:str,x_operator_token:str|None=Header(default=None)):
+        authorize(x_operator_token)
+        key=test_key()
+        fingerprint=hashlib.sha256(key.encode()).hexdigest()
+        with closing(connection()) as c,c:
+            schema(c)
+            tx=get(c,tid)
+            row=c.execute("SELECT key_fingerprint,provider_id,provider_status FROM stripe_test_attempts WHERE transaction_id=?",(tid,)).fetchone()
+            if tx["source"]!="synthetic" or not row or not row[1] or row[0]!=fingerprint:
+                raise HTTPException(409,"Resolved synthetic test intent and matching key required")
+            if tx["state"]=="CANCELLED":
+                if row[2]!="canceled" or tx["cancel_reason"]!="Stripe test intent canceled":
+                    raise HTTPException(409,"Cancellation state conflict")
+                return {**public(tid,row[1],"canceled"),"local_state":"CANCELLED"}
+            if row[2]=="succeeded":
+                raise HTTPException(409,"Successful test intent requires manual reconciliation")
+            pid=row[1]
+        # Retrieve before every cancellation, including retries after a lost response.
+        data=request_stripe(key,"GET","/payment_intents/"+pid)
+        _,status=validate(data,tid,tx["total_cents"],pid)
+        if status!="canceled":
+            # Deliberately exclude processing, requires_capture and succeeded.
+            if status not in {"requires_payment_method","requires_confirmation","requires_action"} or data.get("amount_received")!=0:
+                raise HTTPException(409,"Intent not eligible for safe pilot cancellation")
+            data=request_stripe(key,"POST","/payment_intents/"+pid+"/cancel",
+                data={"cancellation_reason":"abandoned"},
+                headers={"Idempotency-Key":"cartpulse-cancel-"+tid})
+            _,status=validate(data,tid,tx["total_cents"],pid)
+        if status!="canceled" or type(data.get("amount_received")) is not int or data["amount_received"]!=0:
+            raise HTTPException(502,"Provider cancellation not confirmed")
+        with closing(connection()) as c,c:
+            schema(c)
+            c.execute("BEGIN IMMEDIATE")
+            current=get(c,tid)
+            saved=c.execute("SELECT key_fingerprint,provider_id,provider_status FROM stripe_test_attempts WHERE transaction_id=?",(tid,)).fetchone()
+            if not saved or saved[0]!=fingerprint or saved[1]!=pid or saved[2]=="succeeded":
+                raise HTTPException(409,"Provider state conflict")
+            if current["state"]=="CANCELLED":
+                if saved[2]!="canceled" or current["cancel_reason"]!="Stripe test intent canceled":
+                    raise HTTPException(409,"Cancellation state conflict")
+            else:
+                c.execute("UPDATE stripe_test_attempts SET provider_status='canceled' WHERE transaction_id=?",(tid,))
+                c.execute("UPDATE pilot_transactions SET state='CANCELLED',cancel_reason=? WHERE transaction_id=?",("Stripe test intent canceled",tid))
+                event(c,tid,"STRIPE_TEST_CANCELLED",{"provider_id":pid,"status":"canceled"})
+                event(c,tid,"TRANSACTION_CANCELLED",{"reason":"Stripe test intent canceled"})
+        return {**public(tid,pid,"canceled"),"local_state":"CANCELLED"}
     return router
