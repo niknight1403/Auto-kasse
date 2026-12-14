@@ -1,4 +1,4 @@
-"""External local worker. Local inference and isolated Python checks; no automatic push."""
+"""External local worker. Local inference, isolated checks and optional documentation-only merge."""
 import argparse
 import difflib
 import hashlib
@@ -11,6 +11,7 @@ import tempfile
 import time
 import httpx
 from .swarm_sandbox import check_candidate
+from .swarm_publish import Publisher,client as github_client,safe_document
 
 API="http://127.0.0.1:8000/api/swarm/worker"
 OLLAMA="http://127.0.0.1:11434"
@@ -119,12 +120,18 @@ def call(client,path,body=None):
     r.raise_for_status()
     return r.json()
 
-def run_one(control,inference,root,output,model):
+def run_one(control,inference,root,output,model,publisher=None):
     task=call(control,"/claim")
     if task is None: return False
     lease={k:task[k] for k in ("run_id","sprint","lease")}
+    evidence={}
     try:
         base=revision(root)
+        if publisher is not None:
+            base=publisher.main()
+            git(root,"fetch","--no-tags","--no-recurse-submodules",ORIGIN+".git","refs/heads/main")
+            if git(root,"rev-parse","FETCH_HEAD").decode().strip()!=base:
+                raise ValueError("Main changed while fetching")
         files=context(root,base,task["role"])
         call(control,"/checkpoint",lease)
         archive=git(root,"archive","--format=tar",base)
@@ -141,11 +148,18 @@ def run_one(control,inference,root,output,model):
             call(control,"/result",{**lease,"outcome":"BLOCKED","evidence":evidence,"message":"Candidate failed isolated Python regressions"})
             return True
         call(control,"/checkpoint",lease)
-        call(control,"/result",{**lease,"outcome":"PROPOSAL_READY","evidence":evidence,"message":proposal["summary"]})
+        outcome="PROPOSAL_READY"
+        if publisher is not None and task["settings"]["auto_merge"] and safe_document(proposal["path"]) and task["role"] not in ("Payment","Security"):
+            def record(publication):
+                evidence["publication"]={**evidence.get("publication",{}),**publication}
+                call(control,"/progress",{**lease,"evidence":evidence})
+            publisher.publish(task,base,proposal,evidence,lambda:call(control,"/checkpoint",lease),record)
+            outcome="MERGED"
+        call(control,"/result",{**lease,"outcome":outcome,"evidence":evidence,"message":proposal["summary"]})
     except (httpx.HTTPError,ValueError,KeyError,TypeError,OSError,subprocess.SubprocessError) as exc:
         # Never publish model output or provider errors containing source/secrets.
         try:
-            call(control,"/result",{**lease,"outcome":"BLOCKED","evidence":{},"message":"Worker blocked: "+type(exc).__name__})
+            call(control,"/result",{**lease,"outcome":"BLOCKED","evidence":evidence,"message":"Worker blocked: "+type(exc).__name__})
         except httpx.HTTPError:
             pass
     return True
@@ -154,6 +168,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout",type=Path);parser.add_argument("output",type=Path)
     parser.add_argument("--model",required=True);parser.add_argument("--once",action="store_true")
+    parser.add_argument("--publish-documentation",action="store_true")
     args=parser.parse_args()
     token=os.getenv("CARTPULSE_SWARM_WORKER_TOKEN","")
     if len(token)<32: parser.error("Private worker token required")
@@ -164,13 +179,21 @@ def main():
     if not output.is_dir() or output.stat().st_mode&0o077 or output==root or root in output.parents:
         parser.error("Use an existing private proposal directory outside the checkout")
     revision(root)
-    with httpx.Client(timeout=10,trust_env=False,follow_redirects=False,headers={"X-Swarm-Worker-Token":token}) as control,httpx.Client(timeout=120,trust_env=False,follow_redirects=False) as inference:
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        control=stack.enter_context(httpx.Client(timeout=10,trust_env=False,follow_redirects=False,headers={"X-Swarm-Worker-Token":token}))
+        inference=stack.enter_context(httpx.Client(timeout=120,trust_env=False,follow_redirects=False))
+        publisher=None
+        if args.publish_documentation:
+            if os.getenv("CARTPULSE_SWARM_PUBLISH_ENABLED")!="1":
+                parser.error("Explicit documentation publication opt-in required")
+            publisher=Publisher(stack.enter_context(github_client(os.getenv("CARTPULSE_SWARM_GITHUB_TOKEN",""))))
         # Only installed model blobs (no auto-pull or remote service fallback).
         r=inference.get(OLLAMA+"/api/tags");r.raise_for_status()
         installed=[m for m in r.json().get("models",[]) if m.get("name")==args.model and not m.get("remote_model") and isinstance(m.get("size"),int) and m["size"]>1000000]
         if not installed: parser.error("Model not confirmed as locally installed")
         while True:
-            try: worked=run_one(control,inference,root,output,args.model)
+            try: worked=run_one(control,inference,root,output,args.model,publisher)
             except httpx.HTTPError:
                 worked=False
             if args.once: break
