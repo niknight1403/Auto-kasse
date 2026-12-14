@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: v2.0.0-pilot.1
+      TAG: v2.1.0-pilot.1
     steps:
       - uses: actions/checkout@v4
       - name: Require successful verification on this exact main commit
@@ -59,13 +59,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets apk-download
-          gh run download "$ANDROID_RUN" --name Auto-kasse-2.0.0-pilot.1-debug --dir apk-download
+          gh run download "$ANDROID_RUN" --name Auto-kasse-2.1.0-pilot.1-debug --dir apk-download
           mapfile -t apks < <(find apk-download -type f -name '*.apk')
           test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" release-assets/CartPulse-2.0.0-pilot.1-debug.apk
+          cp "${apks[0]}" release-assets/CartPulse-2.1.0-pilot.1-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs release-assets/*.apk > release-assets/android-signature.txt
-          git archive --format=zip --prefix=CartPulse-2.0.0-pilot.1/ -o release-assets/CartPulse-2.0.0-pilot.1-source.zip "$GITHUB_SHA"
-          git archive --format=tar.gz --prefix=cartpulse-backend/ -o release-assets/CartPulse-2.0.0-pilot.1-backend.tar.gz "$GITHUB_SHA" src requirements.txt Dockerfile docker-compose.yml .env.example docs README.md
+          git archive --format=zip --prefix=CartPulse-2.1.0-pilot.1/ -o release-assets/CartPulse-2.1.0-pilot.1-source.zip "$GITHUB_SHA"
+          git archive --format=tar.gz --prefix=cartpulse-backend/ -o release-assets/CartPulse-2.1.0-pilot.1-backend.tar.gz "$GITHUB_SHA" src requirements.txt requirements-camera.txt Dockerfile docker-compose.yml .env.example docs README.md
           printf 'commit=%s\nandroid_run=%s\nrelease_type=local-pilot-not-production\n' "$GITHUB_SHA" "$ANDROID_RUN" > release-assets/BUILD-INFO.txt
           (cd release-assets && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Build and smoke-test actual backend container
@@ -87,7 +87,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.gate.outputs.ready == 'true'
         with:
-          name: CartPulse-2.0.0-pilot.1-release-assets
+          name: CartPulse-2.1.0-pilot.1-release-assets
           path: release-assets/
           if-no-files-found: error
       - name: Publish pilot prerelease only
@@ -99,4 +99,4 @@ jobs:
           if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
             echo "Tag already exists; refusing to overwrite"; exit 1
           fi
-          gh release create "$TAG" release-assets/* --target "$GITHUB_SHA" --prerelease --title "CartPulse AI 2.0.0 – Local Pilot 1" --notes-file docs/RELEASE_PILOT.md
+          gh release create "$TAG" release-assets/* --target "$GITHUB_SHA" --prerelease --title "CartPulse AI 2.1.0 – Retail Hardware Pilot 1" --notes-file docs/RELEASE_PILOT.md
