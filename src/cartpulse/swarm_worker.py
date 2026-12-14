@@ -1,4 +1,4 @@
-"""External local worker. Local inference, isolated checks and optional documentation-only merge."""
+"""External local worker. Local inference, isolated checks and scoped reviewed publication."""
 import argparse
 import difflib
 import hashlib
@@ -12,6 +12,7 @@ import time
 import httpx
 from .swarm_sandbox import check_candidate
 from .swarm_publish import Publisher,client as github_client,safe_document
+from .swarm_review import CODE_PATH,review
 
 API="http://127.0.0.1:8000/api/swarm/worker"
 OLLAMA="http://127.0.0.1:11434"
@@ -94,12 +95,12 @@ def infer(client,model,task,files,repair_hint=None):
     if data.get("done") is not True: raise ValueError("Incomplete inference")
     return validate_proposal(json.loads(data["message"]["content"]),files)
 
-def save(output,task,base,model,proposal,files,checks=None):
+def save(output,task,base,model,proposal,files,checks=None,code_review=None):
     path=proposal["path"]
     diff="".join(difflib.unified_diff(files[path].splitlines(keepends=True),proposal["replacement"].splitlines(keepends=True),fromfile="a/"+path,tofile="b/"+path))
     if not diff: raise ValueError("Empty diff")
     payload={"schema":1,"base_commit":base,"role":task["role"],"sprint":task["sprint"],"model":model,
-        "proposal":proposal,"diff":diff,"tests_executed":checks is not None,"local_checks":checks,"merged":False}
+        "proposal":proposal,"diff":diff,"tests_executed":checks is not None,"local_checks":checks,"code_review":code_review,"merged":False}
     raw=json.dumps(payload,ensure_ascii=False,sort_keys=True,allow_nan=False).encode()
     digest=hashlib.sha256(raw).hexdigest()
     # Content-addressed private file, no overwrite.
@@ -113,7 +114,7 @@ def save(output,task,base,model,proposal,files,checks=None):
             if dest.is_symlink() or dest.read_bytes()!=raw: raise ValueError("Proposal collision")
     finally: Path(tmp).unlink(missing_ok=True)
     return {"base_commit":base,"proposal_sha256":digest,"path":path,"model":model,
-        "tests_executed":checks is not None,"local_checks":checks,"merged":False}
+        "tests_executed":checks is not None,"local_checks":checks,"code_review":code_review,"merged":False}
 
 def call(client,path,body=None):
     r=client.post(API+path,json=body)
@@ -141,7 +142,14 @@ def run_one(control,inference,root,output,model,publisher=None):
             proposal=infer(inference,model,task,files,repair_hint)
             call(control,"/checkpoint",lease)
             checks=check_candidate(archive,proposal,lambda:call(control,"/checkpoint",lease))
-            evidence=save(output,task,base,model,proposal,files,checks)
+            code_review=None
+            if proposal["path"]==CODE_PATH:
+                try:
+                    code_review=review(CODE_PATH,files[CODE_PATH],proposal["replacement"])
+                except (ValueError,SyntaxError,RecursionError):
+                    # Unsafe or substantive changes stay in the private review queue.
+                    pass
+            evidence=save(output,task,base,model,proposal,files,checks,code_review)
             if checks["passed"]: break
             repair_hint="The fixed isolated Python regression suite failed. Reassess the proposed replacement; do not weaken tests."
         if not checks["passed"]:
@@ -149,7 +157,10 @@ def run_one(control,inference,root,output,model,publisher=None):
             return True
         call(control,"/checkpoint",lease)
         outcome="PROPOSAL_READY"
-        if publisher is not None and task["settings"]["auto_merge"] and safe_document(proposal["path"]) and task["role"] not in ("Payment","Security"):
+        eligible_doc=safe_document(proposal["path"]) and task["role"] not in ("Payment","Security")
+        eligible_code=(publisher is not None and publisher.allow_safe_code and task["role"]=="Backend"
+            and proposal["path"]==CODE_PATH and code_review is not None)
+        if publisher is not None and task["settings"]["auto_merge"] and (eligible_doc or eligible_code):
             def record(publication):
                 evidence["publication"]={**evidence.get("publication",{}),**publication}
                 call(control,"/progress",{**lease,"evidence":evidence})
@@ -169,6 +180,7 @@ def main():
     parser.add_argument("checkout",type=Path);parser.add_argument("output",type=Path)
     parser.add_argument("--model",required=True);parser.add_argument("--once",action="store_true")
     parser.add_argument("--publish-documentation",action="store_true")
+    parser.add_argument("--publish-safe-code",action="store_true")
     args=parser.parse_args()
     token=os.getenv("CARTPULSE_SWARM_WORKER_TOKEN","")
     if len(token)<32: parser.error("Private worker token required")
@@ -184,10 +196,14 @@ def main():
         control=stack.enter_context(httpx.Client(timeout=10,trust_env=False,follow_redirects=False,headers={"X-Swarm-Worker-Token":token}))
         inference=stack.enter_context(httpx.Client(timeout=120,trust_env=False,follow_redirects=False))
         publisher=None
+        if args.publish_safe_code and not args.publish_documentation:
+            parser.error("Safe code publication requires the scoped publisher")
         if args.publish_documentation:
             if os.getenv("CARTPULSE_SWARM_PUBLISH_ENABLED")!="1":
-                parser.error("Explicit documentation publication opt-in required")
-            publisher=Publisher(stack.enter_context(github_client(os.getenv("CARTPULSE_SWARM_GITHUB_TOKEN",""))))
+                parser.error("Explicit publication opt-in required")
+            if args.publish_safe_code and os.getenv("CARTPULSE_SWARM_CODE_PUBLISH_ENABLED")!="1":
+                parser.error("Explicit safe-code publication opt-in required")
+            publisher=Publisher(stack.enter_context(github_client(os.getenv("CARTPULSE_SWARM_GITHUB_TOKEN",""))),allow_safe_code=args.publish_safe_code)
         # Only installed model blobs (no auto-pull or remote service fallback).
         r=inference.get(OLLAMA+"/api/tags");r.raise_for_status()
         installed=[m for m in r.json().get("models",[]) if m.get("name")==args.model and not m.get("remote_model") and isinstance(m.get("size"),int) and m["size"]>1000000]

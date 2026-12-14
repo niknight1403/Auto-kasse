@@ -36,7 +36,7 @@ Install the additional CPU-only dependencies with `pip install -r requirements-c
 
 ### Autonomous Swarm development (3.0 foundation, optional local worker)
 
-The connected Android/WebView dashboard now has a development tab with ten role profiles, a persistent 100-sprint queue and start/pause/resume/stop. A separately launched local Ollama worker generates bounded candidate changes, tests them twice in an isolated prebuilt container and optionally merges documentation only after exact-head GitHub checks. Executable changes require independent review. This is not a fully autonomous 100-sprint completion or a new release. See [Swarm operation](docs/SWARM_DEVELOPMENT.md).
+The connected Android/WebView dashboard now has a development tab with ten role profiles, a persistent 100-sprint queue and start/pause/resume/stop. A separately launched local Ollama worker generates bounded candidate changes, tests them twice in an isolated prebuilt container and optionally merges documentation and explicitly enabled algebraically equivalent ROI arithmetic refactors after independent review and exact-head GitHub checks. All other executable changes require independent review. This is not a fully autonomous 100-sprint completion or a new release. See [Swarm operation](docs/SWARM_DEVELOPMENT.md).
 
 ### Verification and releases
 

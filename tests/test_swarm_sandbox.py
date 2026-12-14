@@ -30,3 +30,20 @@ def test_real_candidate_container():
     report=check_candidate(raw,{"path":"README.md","replacement":before+"\n<!-- isolated test candidate -->\n"},lambda:None)
     assert report["passed"] and len(report["runs"])==2 and not report["full_ci_verified"]
     assert (root/"README.md").read_text()==before
+
+
+@pytest.mark.skipif(os.getenv("CARTPULSE_SWARM_SANDBOX_TEST")!="1",reason="Requires explicitly prepared local Docker image")
+def test_real_reviewed_code_candidate_container():
+    import ast
+    from cartpulse.swarm_review import CODE_PATH,review
+    root=Path(__file__).resolve().parents[1]
+    raw=subprocess.run(["git","-C",str(root),"archive","--format=tar","HEAD"],check=True,capture_output=True).stdout
+    before=(root/CODE_PATH).read_text()
+    function=next(n for n in ast.parse(before).body if isinstance(n,ast.FunctionDef) and n.name=="calculate_roi")
+    assignment=next(n for n in function.body if isinstance(n,ast.Assign) and isinstance(n.targets[0],ast.Name) and n.targets[0].id=="carts")
+    expr=ast.get_source_segment(before,assignment.value)
+    candidate=before.replace(expr,"("+expr+")+0",1)
+    assert review(CODE_PATH,before,candidate)["symbolic_equivalence"]
+    report=check_candidate(raw,{"path":CODE_PATH,"replacement":candidate},lambda:None)
+    assert report["passed"] and len(report["runs"])==2 and not report["full_ci_verified"]
+    assert (root/CODE_PATH).read_text()==before

@@ -47,7 +47,7 @@ button{min-height:44px;font-weight:600}a:focus-visible,input:focus-visible,selec
 <label><input id="swarm-repair" type="checkbox" checked> Fehlerreparatur anfordern</label>
 <label><input id="swarm-merge" type="checkbox" checked> Auto-Merge bei grünen Prüfungen anfordern</label>
 <label><input id="swarm-release" type="checkbox" checked> Pilot-APK anfordern</label>
-<p class="notice">Ein separater lokaler Worker erzeugt und prüft Änderungen. Optionaler Auto-Merge gilt nur für Dokumentation; ausführbarer Code bleibt in der Review-Warteschlange. Die APK ist ein CI-Debug-Artefakt, kein neues Produktrelease.</p>
+<p class="notice">Ein separater lokaler Worker erzeugt und prüft Änderungen. Optionaler Auto-Merge gilt für Dokumentation und ausdrücklich aktivierte, mathematisch gleichwertige ROI-Refactorings. Sonstiger Programmcode bleibt in der Review-Warteschlange. Die APK ist ein CI-Debug-Artefakt, kein neues Produktrelease.</p>
 <div><button id="swarm-start">Start</button><button id="swarm-pause">Pause</button><button id="swarm-resume">Fortsetzen</button><button id="swarm-stop">Stopp</button><button id="swarm-refresh">Aktualisieren</button></div>
 <pre id="swarm-status" role="status">Nicht verbunden</pre><div id="swarm-roles"></div><pre id="swarm-history"></pre>
 </section></main><script>
@@ -139,9 +139,9 @@ function showSwarm(data){
  const status=document.getElementById('swarm-status'),roles=document.getElementById('swarm-roles'),history=document.getElementById('swarm-history');
  roles.replaceChildren();history.textContent='';
  if(!data){status.textContent='Kein Entwicklungsauftrag';return;}
- status.textContent=data.state+' | Vorschläge: '+data.proposals_ready+'/'+data.sprints.length+' | verifiziert: '+data.verified_sprints+' | Auto-Merge: '+(data.auto_merge_available?'Dokumentation konfiguriert':'aus');
+ status.textContent=data.state+' | Vorschläge: '+data.proposals_ready+'/'+data.sprints.length+' | verifiziert: '+data.verified_sprints+' | Auto-Merge: '+(data.safe_code_publish_configured?'Dokumentation + geprüfte ROI-Refactorings konfiguriert':data.auto_merge_available?'Dokumentation konfiguriert':'aus');
  for(const role of data.roles){const line=document.createElement('p');const tasks=data.sprints.filter(t=>t.role===role);line.textContent=role+' · '+tasks.filter(t=>t.state==='PROPOSAL_READY'||t.state==='MERGED').length+'/'+tasks.length+' Vorschläge · '+(tasks.some(t=>t.state==='RUNNING')?'arbeitet':tasks.some(t=>t.state==='BLOCKED')?'blockiert':'wartet');roles.append(line);}
- history.textContent=data.sprints.filter(t=>t.state!=='QUEUED').map(t=>'Sprint '+t.number+' · '+t.role+' · '+t.state+(t.message?' · '+t.message:'')).join('\n');
+ history.textContent=data.sprints.filter(t=>t.state!=='QUEUED').map(t=>'Sprint '+t.number+' · '+t.role+' · '+t.state+(t.message?' · '+t.message:'')+(t.evidence&&t.evidence.code_review?' · Symbolische Prüfung bestanden':'')+(t.evidence&&t.evidence.publication&&t.evidence.publication.pr_url?' · '+t.evidence.publication.pr_url:'')).join('\n');
 }
 async function swarmAction(action){
  if(swarmBusy)return;swarmBusy=true;swarmButtons.forEach(b=>b.disabled=true);

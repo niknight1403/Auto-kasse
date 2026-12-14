@@ -1,13 +1,12 @@
-"""Trusted publisher for documentation-only changes.
-
-Executable candidates remain private pending independent review. No workflow,
-test, payment, fiscal or security code can be published by this adapter.
+"""Trusted publisher for docs and independently proven bounded ROI refactors.
+No workflow, test, payment, fiscal or security code can be published.
 """
 import base64
 import hashlib
 import re
 import time
 import httpx
+from .swarm_review import CODE_PATH,review
 
 REPO="niknight1403/Auto-kasse"
 API="https://api.github.com/repos/"+REPO
@@ -22,7 +21,9 @@ def get_sha(data):
     return sha
 
 class Publisher:
-    def __init__(self,client): self.client=client
+    def __init__(self,client,*,allow_safe_code=False):
+        self.client=client
+        self.allow_safe_code=allow_safe_code
 
     def request(self,method,path,**kwargs):
         r=self.client.request(method,API+path,**kwargs)
@@ -31,6 +32,31 @@ class Publisher:
 
     def main(self):
         return get_sha(self.request("GET","/git/ref/heads/main")["object"])
+
+    def require_protection(self):
+        # Fail closed if the repository cannot prove strict base checks.
+        data=self.request("GET","/branches/main/protection")
+        checks=data.get("required_status_checks") or {}
+        contexts=set(checks.get("contexts") or [])
+        contexts.update(c.get("context") for c in checks.get("checks") or [])
+        if (checks.get("strict") is not True or not contexts or
+                (data.get("enforce_admins") or {}).get("enabled") is not True or
+                (data.get("allow_force_pushes") or {}).get("enabled") is not False):
+            raise ValueError("Strict main protection with admin enforcement required for code publication")
+
+    def verify_code(self,base,proposal,evidence):
+        data=self.request("GET","/contents/"+CODE_PATH,params={"ref":base})
+        if data.get("type")!="file" or data.get("path")!=CODE_PATH or data.get("encoding")!="base64":
+            raise ValueError("Cannot verify exact base source")
+        encoded=data["content"]
+        if not isinstance(encoded,str) or len(encoded)>40000:
+            raise ValueError("Base source exceeds review bound")
+        original=base64.b64decode("".join(encoded.split()),validate=True).decode("utf-8")
+        proof=review(proposal["path"],original,proposal["replacement"])
+        if proof!=evidence.get("code_review"):
+            raise ValueError("Independent source review does not match candidate evidence")
+        self.require_protection()
+        return proof
 
     def runs(self,head,branch,event,workflow):
         rows=self.request("GET","/actions/workflows/"+workflow+"/runs",
@@ -54,8 +80,12 @@ class Publisher:
 
     def publish(self,task,base,proposal,evidence,checkpoint,record,*,wait_seconds=1800):
         path=proposal["path"]
-        if not safe_document(path) or not evidence.get("local_checks",{}).get("passed"):
-            raise ValueError("Documentation-only publication with two passing local checks required")
+        code=path==CODE_PATH and self.allow_safe_code and task.get("role")=="Backend"
+        if not (safe_document(path) or code) or not evidence.get("local_checks",{}).get("passed"):
+            raise ValueError("Permitted publication with two passing local checks required")
+        local=evidence["local_checks"]
+        if [r.get("run") for r in local.get("runs",[])]!=[1,2] or any(type(r.get("exit_code")) is not int or r["exit_code"]!=0 for r in local["runs"]):
+            raise ValueError("Two successful isolated test runs required")
         if not SHA.fullmatch(base) or not re.fullmatch(r"[a-f0-9]{64}",evidence["proposal_sha256"]):
             raise ValueError("Invalid publication evidence")
         if not task["settings"]["auto_merge"]:raise ValueError("Auto-merge not requested")
@@ -64,6 +94,9 @@ class Publisher:
             raise ValueError("Invalid branch")
         checkpoint()
         if self.main()!=base:raise ValueError("Main changed since candidate generation")
+        if code:
+            checkpoint()
+            self.verify_code(base,proposal,evidence)
         commit=self.request("GET","/git/commits/"+base)
         tree=get_sha(commit["tree"])
         # Git objects are immutable; the only branch write is a new feature ref.
@@ -72,15 +105,15 @@ class Publisher:
         checkpoint()
         new_tree=get_sha(self.request("POST","/git/trees",json={"base_tree":tree,"tree":[{"path":path,"mode":"100644","type":"blob","sha":blob}]}))
         checkpoint()
-        head=get_sha(self.request("POST","/git/commits",json={"message":"Swarm documentation candidate "+evidence["proposal_sha256"],"tree":new_tree,"parents":[base]}))
+        head=get_sha(self.request("POST","/git/commits",json={"message":"Swarm reviewed candidate "+evidence["proposal_sha256"],"tree":new_tree,"parents":[base]}))
         checkpoint()
         record({"branch":branch,"head_sha":head,"ref_creation_pending":True})
         checkpoint()
         self.request("POST","/git/refs",json={"ref":"refs/heads/"+branch,"sha":head})
         record({"branch":branch,"head_sha":head,"ref_creation_pending":False})
         checkpoint()
-        pr=self.request("POST","/pulls",json={"title":"Swarm sprint "+str(task["sprint"])+" – documentation","head":branch,"base":"main",
-            "body":"Local candidate evidence SHA-256: "+evidence["proposal_sha256"]+"\nTwo isolated Python regression runs completed. No executable files changed."})
+        pr=self.request("POST","/pulls",json={"title":"Swarm sprint "+str(task["sprint"])+(" – reviewed arithmetic refactor" if code else " – documentation"),"head":branch,"base":"main",
+            "body":"Local candidate evidence SHA-256: "+evidence["proposal_sha256"]+"\nTwo isolated Python regression runs completed. "+("Independent symbolic integer-equivalence review passed." if code else "No executable files changed.")})
         number=pr["number"]
         if type(number) is not int or number<1:raise ValueError("Invalid pull request number")
         publication={"branch":branch,"head_sha":head,"pr_number":number,"pr_url":"https://github.com/"+REPO+"/pull/"+str(number)}
@@ -108,10 +141,14 @@ class Publisher:
             apk={"artifact_id":candidates[0]["id"],"name":candidates[0]["name"],"run_id":checks["android.yml:push"],
                  "url":"https://github.com/"+REPO+"/actions/runs/"+str(checks["android.yml:push"])+"#artifacts"}
         checkpoint()
+        if code:
+            self.require_protection()
+            if self.main()!=base:raise ValueError("Main changed before merge")
+            checkpoint()
         # GitHub rejects a changed PR head. Never direct-push, force-push or modify protection.
         merged=self.request("PUT","/pulls/"+str(number)+"/merge",json={"sha":head,"merge_method":"merge"})
         if merged.get("merged") is not True:raise ValueError("GitHub did not confirm merge")
-        result={**publication,"checks":checks,"merge_sha":get_sha(merged),"pilot_apk":apk,"merged":True}
+        result={**publication,"checks":checks,"merge_sha":get_sha(merged),"pilot_apk":apk,"merged":True,"publication_scope":"reviewed_roi_refactor" if code else "documentation"}
         record(result)
         return result
 
