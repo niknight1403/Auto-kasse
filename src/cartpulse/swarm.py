@@ -13,7 +13,7 @@ from typing import Literal
 from .models import Strict
 
 ROLES=("MasterAgent","Architect","VisionAI","Hardware","Android","Backend","Payment","Security","Quality","Release")
-LEASE_SECONDS=180
+LEASE_SECONDS=240
 MAX_ATTEMPTS=3
 
 def auth(token):
@@ -43,9 +43,12 @@ class Lease(Strict):
     lease:str=Field(min_length=32,max_length=128)
 
 class Result(Lease):
-    outcome:Literal["PROPOSAL_READY","BLOCKED"]
+    outcome:Literal["PROPOSAL_READY","MERGED","BLOCKED"]
     evidence:dict
     message:str=Field(min_length=1,max_length=1000)
+
+class Progress(Lease):
+    evidence:dict
 
 def schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS swarm_runs(
@@ -63,7 +66,8 @@ def detail(c,rid):
         for n,r,s,a,e,m in c.execute("SELECT number,role,state,attempts,evidence,message FROM swarm_sprints WHERE run_id=? ORDER BY number",(rid,))]
     return dict(id=row[0],goal=row[1],settings=json.loads(row[2]),state=row[3],created_at=row[4],roles=list(ROLES),
         sprints=tasks,proposals_ready=sum(t["state"]=="PROPOSAL_READY" for t in tasks),
-        verified_sprints=0,auto_merge_available=False,pilot_release_available=False,mode="local_proposal_worker")
+        verified_sprints=sum(t["state"]=="MERGED" for t in tasks),
+        auto_merge_available=bool(os.getenv("CARTPULSE_SWARM_PUBLISH_ENABLED")=="1"),pilot_release_available=False,mode="local_worker_with_documentation_publication")
 
 def expire(c):
     # Interrupted workers must not silently resume or report success after losing a lease.
@@ -118,6 +122,9 @@ def build_swarm_router(connection):
             elif action=="resume" and old["state"]=="PAUSED":
                 if c.execute("SELECT 1 FROM swarm_sprints WHERE run_id=? AND state='BLOCKED' AND attempts>=?",(rid,MAX_ATTEMPTS)).fetchone():
                     raise HTTPException(409,"Retry budget exhausted; stop and inspect evidence")
+                for (raw,) in c.execute("SELECT evidence FROM swarm_sprints WHERE run_id=? AND state='BLOCKED'",(rid,)):
+                    if raw and json.loads(raw).get("publication"):
+                        raise HTTPException(409,"Pending publication requires independent reconciliation; stop and inspect PR")
                 c.execute("UPDATE swarm_sprints SET state='QUEUED' WHERE run_id=? AND state='BLOCKED'",(rid,))
                 c.execute("UPDATE swarm_runs SET state='RUNNING' WHERE id=?",(rid,))
             else: raise HTTPException(409,"Invalid state transition")
@@ -147,22 +154,38 @@ def build_swarm_router(connection):
             c.execute("UPDATE swarm_sprints SET expires=? WHERE run_id=? AND number=?",(time.time()+LEASE_SECONDS,body.run_id,body.sprint))
             return {"active":True}
 
+    @router.post("/worker/progress")
+    def progress(body:Progress,x_swarm_worker_token:str|None=Header(default=None)):
+        worker_auth(x_swarm_worker_token)
+        encoded=json.dumps(body.evidence,allow_nan=False)
+        if len(encoded)>16000: raise HTTPException(422,"Evidence limit exceeded")
+        with closing(connection()) as c,c:
+            schema(c);c.execute("BEGIN IMMEDIATE");current(c,body)
+            c.execute("UPDATE swarm_sprints SET evidence=? WHERE run_id=? AND number=?",(encoded,body.run_id,body.sprint))
+            return {"accepted":True}
+
     @router.post("/worker/result")
     def result(body:Result,x_swarm_worker_token:str|None=Header(default=None)):
         worker_auth(x_swarm_worker_token)
         encoded=json.dumps(body.evidence,allow_nan=False)
         if len(encoded)>16000: raise HTTPException(422,"Evidence limit exceeded")
-        if body.outcome=="PROPOSAL_READY":
+        if body.outcome in ("PROPOSAL_READY","MERGED"):
             import re
             if not re.fullmatch(r"[a-f0-9]{64}",str(body.evidence.get("proposal_sha256",""))) or not re.fullmatch(r"[a-f0-9]{40}",str(body.evidence.get("base_commit",""))):
                 raise HTTPException(422,"Proposal digest and source revision required")
+        if body.outcome=="MERGED":
+            p=body.evidence.get("publication") or {}
+            checks=p.get("checks") or {}
+            if p.get("merged") is not True or not re.fullmatch(r"[a-f0-9]{40}",str(p.get("merge_sha",""))) or set(checks)!={"android.yml:push","android.yml:pull_request","pilot.yml:push","pilot.yml:pull_request"} or any(type(v) is not int or v<1 for v in checks.values()) or not body.evidence.get("local_checks",{}).get("passed"):
+                raise HTTPException(422,"Complete local and GitHub merge evidence required")
         with closing(connection()) as c,c:
             schema(c);c.execute("BEGIN IMMEDIATE");current(c,body)
             c.execute("UPDATE swarm_sprints SET state=?,evidence=?,message=?,lease=NULL,expires=NULL WHERE run_id=? AND number=?",
                 (body.outcome,encoded,body.message,body.run_id,body.sprint))
             if body.outcome=="BLOCKED":
                 c.execute("UPDATE swarm_runs SET state='PAUSED' WHERE id=?",(body.run_id,))
-            elif not c.execute("SELECT 1 FROM swarm_sprints WHERE run_id=? AND state!='PROPOSAL_READY'",(body.run_id,)).fetchone():
-                c.execute("UPDATE swarm_runs SET state='REVIEW_REQUIRED' WHERE id=?",(body.run_id,))
-            return {"accepted":True,"verified_sprint":False}
+            elif not c.execute("SELECT 1 FROM swarm_sprints WHERE run_id=? AND state NOT IN ('PROPOSAL_READY','MERGED')",(body.run_id,)).fetchone():
+                state="REVIEW_REQUIRED" if c.execute("SELECT 1 FROM swarm_sprints WHERE run_id=? AND state='PROPOSAL_READY'",(body.run_id,)).fetchone() else "MERGED"
+                c.execute("UPDATE swarm_runs SET state=? WHERE id=?",(state,body.run_id))
+            return {"accepted":True,"verified_sprint":body.outcome=="MERGED"}
     return router
