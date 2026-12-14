@@ -1,0 +1,7 @@
+# Sprint 04 – Sensor integrity
+
+The optional sensor_window field declares the capture start/end, expected and observed camera IDs, scale timestamp and whether the RFID scan is complete. All timestamps must use the same monotonic capture clock. The engine rejects inconsistent declarations for automated pilot approval, including missing or unexpected cameras, duplicate identifiers, excessive or reversed capture windows, stale scale measurements, detections outside the window, frame timestamp conflicts, clock regressions and conflicting SKU labels at nearby cross-camera positions.
+
+A complete RFID scan that returns no tags is checked against detected items rather than treated as absent RFID data. Legacy inputs remain supported but explicitly report that capture metadata is absent. Metadata consistency refers only to the integrity checks; it is not hardware attestation, product accuracy, or a payment or gate authorization.
+
+The current thresholds (5 s capture, 500 ms scale age, 25 mm and 100 ms cross-camera conflict) are conservative engineering defaults, not measured hardware performance. Validate against calibrated cameras and scales before use. The expected/observed list is caller-declared and must later be supplied by an authenticated hardware controller. Real camera synchronization, signed telemetry, time calibration, physical device health and hardware-in-the-loop tests remain open. No real products, customers or payments were used to validate these changes.
