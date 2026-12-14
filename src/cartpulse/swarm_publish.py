@@ -74,8 +74,10 @@ class Publisher:
         checkpoint()
         head=get_sha(self.request("POST","/git/commits",json={"message":"Swarm documentation candidate "+evidence["proposal_sha256"],"tree":new_tree,"parents":[base]}))
         checkpoint()
+        record({"branch":branch,"head_sha":head,"ref_creation_pending":True})
+        checkpoint()
         self.request("POST","/git/refs",json={"ref":"refs/heads/"+branch,"sha":head})
-        record({"branch":branch,"head_sha":head})
+        record({"branch":branch,"head_sha":head,"ref_creation_pending":False})
         checkpoint()
         pr=self.request("POST","/pulls",json={"title":"Swarm sprint "+str(task["sprint"])+" – documentation","head":branch,"base":"main",
             "body":"Local candidate evidence SHA-256: "+evidence["proposal_sha256"]+"\nTwo isolated Python regression runs completed. No executable files changed."})
