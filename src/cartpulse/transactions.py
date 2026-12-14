@@ -92,6 +92,9 @@ def build_transaction_router(connection):
             if old["state"]=="CANCELLED":
                 if old["cancel_reason"]!=reason: raise HTTPException(409,"Cancellation already recorded")
                 return old
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='stripe_test_attempts'").fetchone():
+                if c.execute("SELECT 1 FROM stripe_test_attempts WHERE transaction_id=?",(tid,)).fetchone():
+                    raise HTTPException(409,"Stripe test attempt exists; provider reconciliation required")
             c.execute("UPDATE pilot_transactions SET state='CANCELLED',cancel_reason=? WHERE transaction_id=?",(reason,tid))
             event(c,tid,"TRANSACTION_CANCELLED",{"reason":reason})
             return get(c,tid)
