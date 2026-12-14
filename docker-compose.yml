@@ -11,6 +11,7 @@ services:
       - CARTPULSE_COMMERCIAL_ADMIN_TOKEN
       - CARTPULSE_ENABLE_STRIPE_TEST
       - CARTPULSE_STRIPE_TEST_KEY
+      - CARTPULSE_STRIPE_TEST_READER_ID
     volumes:
       - pilot-data:/app/pilot-data
 volumes:
