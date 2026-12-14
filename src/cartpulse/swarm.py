@@ -12,6 +12,7 @@ from pydantic import Field
 from typing import Literal
 from .models import Strict
 from .swarm_memory import objective,recall
+from . import swarm_runtime as runtime
 
 ROLES=("MasterAgent","Architect","VisionAI","Hardware","Android","Backend","Payment","Security","Quality","Release")
 LEASE_SECONDS=240
@@ -52,6 +53,7 @@ class Progress(Lease):
     evidence:dict
 
 def schema(c):
+    runtime.schema(c)
     c.execute("""CREATE TABLE IF NOT EXISTS swarm_runs(
       id TEXT PRIMARY KEY,goal TEXT NOT NULL,settings TEXT NOT NULL,state TEXT NOT NULL,
       created_at TEXT NOT NULL)""")
@@ -88,6 +90,23 @@ def current(c,body):
 
 def build_swarm_router(connection):
     router=APIRouter(prefix="/api/swarm",tags=["local development swarm"])
+    @router.get("/runtime")
+    def runtime_status(x_swarm_token:str|None=Header(default=None)):
+        auth(x_swarm_token)
+        with closing(connection()) as c,c:
+            schema(c)
+            return runtime.status(c)
+
+    @router.post("/worker/heartbeat")
+    def heartbeat(body:runtime.RuntimeReport,x_swarm_worker_token:str|None=Header(default=None)):
+        worker_auth(x_swarm_worker_token)
+        ready=body.model_installed and body.sandbox_image_id is not None
+        if (body.phase=="BLOCKED")!= (not ready) or body.reason!=("NONE" if ready else "MODEL_UNAVAILABLE" if not body.model_installed else "SANDBOX_UNAVAILABLE"):
+            raise HTTPException(422,"Inconsistent runtime readiness")
+        with closing(connection()) as c,c:
+            schema(c);c.execute("BEGIN IMMEDIATE");runtime.record(c,body)
+            return {"accepted":True}
+
     @router.post("/runs")
     def start(body:Start,x_swarm_token:str|None=Header(default=None)):
         auth(x_swarm_token)
